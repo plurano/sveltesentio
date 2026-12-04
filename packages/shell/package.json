@@ -2,7 +2,7 @@
 	"description": "Device-class layout + input primitives — classifyDevice, D-pad/Gamepad focus graph, Tailwind 4 safe-area, optional @vite-pwa/sveltekit registration",
 	"devDependencies": {
 		"@axe-core/playwright": "^4.13.0",
-		"@playwright/test": "1.65.1",
+		"@playwright/test": "1.65.2",
 		"@sveltesentio/testing": "workspace:*",
 		"@types/node": "^26.0.0",
 		"svelte": "^5.57.0",
