@@ -34,20 +34,22 @@ exceptions:
     path: .github/workflows/release-please.yml
     reason: "Category A, interval stated by the expiry (entered 2026-10-13, re-reviewed 2026-10-19, #280 still open): the release job attests provenance in the job that builds and publishes, which is SLSA Build Level 2, and no step signs with cosign; the manifest declares Level 3 and cosign (#280)"
     expires: "2027-01-09"
-  # category C, entered 2026-11-18 (entry + 10 days): code-scanning alert 941 stays open, not dismissed.
+  # category C, renewed 2026-12-08 (entry + 10 days; first entered 2026-11-18, lapsed 2026-11-28):
+  # code-scanning alert 941 stays open, not dismissed.
   # backlog.caps.forge_alerts refuses path and glob, so the file goes in the reason; the fingerprint
   # (alert number, zero-padded) only keeps this entry from repeating a sibling entry.
   - rule: "backlog.caps.forge_alerts"
     tool: "backlog"
     fingerprint: "00000941"
     reason: >-
-      category C, entered 2026-11-18 (entry + 10 days): code-scanning #941 js/missing-await (quality, no
-      security severity) at tools/figures/astro.mjs:520, an engine-rendered managed asset; engine 1845 made
-      resolveLockedPlayer async, so the `if (!pending)` guard after it is dead code (the build still behaves:
-      a null lock resolves falsy in the `.then`); cordanaLLM/praetor main 90321b1d069c carries the same lines,
-      and the fix lands here through the next re-adoption after an engine release that drops the guard; no
-      local patch, no dismissal
-    expires: "2026-11-28"
+      category C, entered 2026-12-08 (entry + 10 days; renewal of the 2026-11-18 entry): code-scanning #941
+      js/missing-await (quality, no security severity) at tools/figures/astro.mjs:520, an engine-rendered
+      managed asset; engine 1845 made resolveLockedPlayer async, so the `if (!pending)` guard after it is
+      dead code (the build still behaves: a null lock resolves falsy in the `.then`); tekmora/praetor main
+      e82a23c15e20 (2026-12-06) still carries the guard, and the fix is engine order
+      engine-astro-missing-await-941-20261121, landing here through the next re-adoption after an engine
+      release that drops the guard; no local patch, no dismissal
+    expires: "2026-12-18"
 register:
   sources:
     expected: 13
