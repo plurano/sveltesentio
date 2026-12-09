@@ -1,18 +1,18 @@
 import adapter from '@sveltejs/adapter-static';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { mdsvex } from 'mdsvex';
-import { remarkEscapeSvelte } from './mdsvex/remark-escape-svelte.js';
+import { escapeSvelte } from './mdsvex/escape-svelte.js';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
 	plugins: [
+		// mdsvex 1 is a Vite plugin that compiles each `.md` to a Svelte
+		// component ahead of the Svelte plugin; it is no longer a preprocessor.
+		mdsvex({ extensions: ['.md'], parse_plugins: [escapeSvelte], smart_punctuation: true }),
 		sveltekit({
 			extensions: ['.svelte', '.md'],
-			preprocess: [
-				vitePreprocess(),
-				mdsvex({ extensions: ['.md'], remarkPlugins: [remarkEscapeSvelte] }),
-			],
+			preprocess: [vitePreprocess()],
 
 			adapter: adapter({
 				pages: 'build',

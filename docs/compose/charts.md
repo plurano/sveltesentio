@@ -283,7 +283,7 @@ per chart variant.
   it for candlestick / gauge / 3D per the exotic compose recipe.
 - **Relying on LayerChart's `aria-*` defaults.** They're weak at the
   library layer — always wrap.
-- **SVG charts above ~5k visible points.** Main-thread re-renders hurt.
+- **SVG charts above \~5k visible points.** Main-thread re-renders hurt.
   Switch to uPlot at the threshold.
 
 ## References
