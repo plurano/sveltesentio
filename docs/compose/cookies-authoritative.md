@@ -353,11 +353,11 @@ Cookie sent twice with different values                           → Two emitte
 
 ## Cookie size + count limits
 
-- **Per-cookie size cap: ~4 KB** (RFC 6265 minimum browser support;
+- **Per-cookie size cap: \~4 KB** (RFC 6265 minimum browser support;
   modern browsers go to 8 KB but never count on it).
-- **Per-host count cap: ~180 cookies** (Chrome) / ~150 (Firefox);
+- **Per-host count cap: \~180 cookies** (Chrome) / ~150 (Firefox);
   `priority` attribute decides eviction order when full.
-- **Per-request header cap: ~8 KB total** (server-config
+- **Per-request header cap: \~8 KB total** (server-config
   dependent); enough cookies to hit this break HTTP entirely (502
   from upstream proxy).
 
