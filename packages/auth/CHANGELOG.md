@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.2](https://github.com/plurano/sveltesentio/compare/auth-v0.10.1...auth-v0.10.2) (2026-12-12)
+
+### Bug Fixes
+
+- **deps:** update dependency oauth4webapi to v3.8.9 ([#696](https://github.com/plurano/sveltesentio/issues/696)) ([d435dab](https://github.com/plurano/sveltesentio/commit/d435dabcbb657a0c2097fb81930bfe78c34ec963))
+
 ## [0.10.1](https://github.com/plurano/sveltesentio/compare/auth-v0.10.0...auth-v0.10.1) (2026-11-22)
 
 ### Bug Fixes
