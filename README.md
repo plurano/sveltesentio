@@ -41,6 +41,12 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-EUPL--1.2-3b82f6?style=for-the-badge&labelColor=111a35" alt="License" /></a>
 </p>
 
+<!-- 6 support -->
+
+<p align="center">
+  <a href="https://discord.gg/xrNmh56vb7"><img src="https://img.shields.io/badge/Discord-join-3b82f6?style=for-the-badge&labelColor=111a35&logo=discord&logoColor=white" alt="Discord" /></a>
+</p>
+
 <p align="center"><strong>Composable SvelteKit framework — opt-in modules, Svelte 5 runes</strong></p>
 <p align="center"><em>The direct frontend counterpart to <a href="https://github.com/plurano/golusoris">golusoris</a></em></p>
 
