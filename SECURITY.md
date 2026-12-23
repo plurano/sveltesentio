@@ -4,7 +4,7 @@
 
 Please **do not** open public GitHub issues for security vulnerabilities.
 
-Prefer a [private GitHub Security Advisory](https://github.com/lusoris/sveltesentio/security/advisories/new).
+Prefer a [private GitHub Security Advisory](https://github.com/plurano/sveltesentio/security/advisories/new).
 Alternative: email `lusoris@pm.me`.
 
 We aim to acknowledge within 48 hours and provide a remediation plan within 7 days.
