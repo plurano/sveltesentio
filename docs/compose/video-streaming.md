@@ -333,6 +333,10 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
 - `--media-scale-unit: 1.25rem` enlarges the controls, as `<Player>` does. At
   the default size the time slider is 20 px high, below the 24 px target size
   of WCAG 2.2, criterion 2.5.8.
+- `session_start` means the viewer opened the player, not that playback works.
+  The startup time counts from there, and a stream that never loads stays a
+  session with an `error` and no `first_frame`. The older vidstack version of
+  this recipe sent it at `can-play`, so expect more sessions after a switch.
 - Captions stay your job here: add the tracks from
   [the captions section](#captions--multi-language-webvtt-tracks) inside
   `<hls-video>`.
