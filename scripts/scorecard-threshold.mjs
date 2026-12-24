@@ -9,12 +9,13 @@
 // older result says nothing about main as it is now. The API can lag behind
 // the publish step for a moment, so a result for another commit is fetched
 // again, a bounded number of times. The API answers 404 while it holds no
-// result for the commit, and its CDN keeps that 404 for ten minutes; the
-// attempt number in the address gives every retry its own cache entry.
+// result for the commit. Its CDN keeps every answer, a 404 too, for an hour or
+// longer, so each request carries a random value and gets its own cache entry.
 //
 // Environment: REPOSITORY (github.com/<owner>/<name>), COMMIT (full sha),
 // THRESHOLD (number, 0..10). scorecard-threshold.test.mjs feeds it planted
 // results.
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -117,7 +118,7 @@ export async function runThreshold(env, io = {}) {
 	const { repository, commit, threshold } = config;
 	let outcome = { verdict: 'fail', message: 'no attempt made' };
 	for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
-		const url = `${API}${repository}?commit=${commit}&attempt=${attempt}`;
+		const url = `${API}${repository}?commit=${commit}&fresh=${randomUUID()}`;
 		outcome = judge(await fetchResult(url), { commit, threshold });
 		if (outcome.verdict !== 'stale') break;
 		log(`scorecard-threshold: attempt ${attempt} of ${ATTEMPTS}: ${outcome.message}`);

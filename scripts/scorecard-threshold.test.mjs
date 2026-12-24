@@ -11,8 +11,7 @@ import { defaultFetch, judge, runThreshold } from './scorecard-threshold.mjs';
 
 const SHA = 'c6012c019fcde69fed2f64c05471db47d285879c';
 const OLD = '27bbf93000000000000000000000000000000000';
-const urlOf = (attempt) =>
-	`https://api.scorecard.dev/projects/github.com/o/r?commit=${SHA}&attempt=${attempt}`;
+const URL_OF_SHA = `https://api.scorecard.dev/projects/github.com/o/r?commit=${SHA}`;
 const published = (score, commit = SHA) => ({ score, repo: { name: 'github.com/o/r', commit } });
 const env = (threshold = '7') => ({
 	REPOSITORY: 'github.com/o/r',
@@ -33,6 +32,16 @@ async function run(results, threshold) {
 		log: (line) => lines.push(line),
 	});
 	return { code, urls, lines };
+}
+
+/** Every request must ask for SHA and use an address no other request used. */
+function assertFreshUrls(urls, count) {
+	assert.equal(urls.length, count);
+	assert.equal(new Set(urls).size, count);
+	for (const url of urls) {
+		assert.ok(url.startsWith(`${URL_OF_SHA}&fresh=`), url);
+		assert.match(new URL(url).searchParams.get('fresh') ?? '', /^[0-9a-f-]{36}$/);
+	}
 }
 
 describe('judge', () => {
@@ -74,7 +83,7 @@ describe('runThreshold', () => {
 	it('exits 0 on the published 7.4 with threshold 7', async () => {
 		const { code, urls } = await run([published(7.4)], '7');
 		assert.equal(code, 0);
-		assert.deepEqual(urls, [urlOf(1)]);
+		assertFreshUrls(urls, 1);
 	});
 
 	it('exits 1 on the same result with a planted threshold of 9', async () => {
@@ -92,13 +101,20 @@ describe('runThreshold', () => {
 	it('fetches again under a new address while the API answers 404', async () => {
 		const { code, urls } = await run([null, null, published(7.4)], '7');
 		assert.equal(code, 0);
-		assert.deepEqual(urls, [urlOf(1), urlOf(2), urlOf(3)]);
+		assertFreshUrls(urls, 3);
+	});
+
+	it('shares no address with an earlier run of the same commit', async () => {
+		const first = await run([null], '7');
+		const rerun = await run([published(7.4)], '7');
+		assert.equal(rerun.code, 0);
+		assertFreshUrls([...first.urls, ...rerun.urls], 7);
 	});
 
 	it('gives up after six 404 answers and fails', async () => {
 		const { code, urls, lines } = await run([null], '7');
 		assert.equal(code, 1);
-		assert.deepEqual(urls, [1, 2, 3, 4, 5, 6].map(urlOf));
+		assertFreshUrls(urls, 6);
 		assert.match(lines.at(-1) ?? '', /no result is published for c6012c0/);
 	});
 
@@ -135,16 +151,16 @@ describe('defaultFetch', () => {
 	});
 
 	it('returns the parsed body on 200', async () => {
-		assert.deepEqual(await defaultFetch(urlOf(1), answer(200, published(8))), published(8));
+		assert.deepEqual(await defaultFetch(URL_OF_SHA, answer(200, published(8))), published(8));
 	});
 
 	it('returns null on 404', async () => {
-		assert.equal(await defaultFetch(urlOf(1), answer(404)), null);
+		assert.equal(await defaultFetch(URL_OF_SHA, answer(404)), null);
 	});
 
 	it('throws on every other error status', async () => {
 		for (const status of [403, 410, 500]) {
-			await assert.rejects(defaultFetch(urlOf(1), answer(status)), new RegExp(`HTTP ${status}`));
+			await assert.rejects(defaultFetch(URL_OF_SHA, answer(status)), new RegExp(`HTTP ${status}`));
 		}
 	});
 });
@@ -286,7 +302,7 @@ describe('runThreshold: branches', () => {
 		try {
 			const code = await runThreshold(env('7'));
 			assert.equal(code, 0);
-			assert.deepEqual(fetched, [urlOf(1)]);
+			assertFreshUrls(fetched, 1);
 			const expected = `scorecard-threshold: Scorecard score 8 meets 7 at ${SHA}`;
 			assert.deepEqual(logged, [expected]);
 		} finally {
