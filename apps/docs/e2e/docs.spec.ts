@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+/** Explicit deadline for each navigation (HISS-02); the local preview answers in well under 1 s. */
+const NAV_TIMEOUT_MS = 15_000;
+
 test.describe('apps/docs e2e', () => {
 	test('homepage renders package grid and hero actions (C15-1)', async ({ page }) => {
 		await page.goto('/');
@@ -28,6 +31,33 @@ test.describe('apps/docs e2e', () => {
 		await expect(heading).toBeVisible();
 		await expect(prose.locator('p').first()).toBeVisible();
 	});
+
+	// mdsvex 1 reads GFM `**x**` as strong inside strong and `~` as a subscript marker,
+	// so these pages drew heavier bold or showed raw `**` before the source fixes.
+	for (const slug of ['compose/charts', 'compose/cookies-authoritative']) {
+		test(`bold prose in ${slug} keeps one weight (positive)`, async ({ page }) => {
+			await page.goto(`/docs/${slug}`, { timeout: NAV_TIMEOUT_MS });
+
+			const weights = await page
+				.locator('article.prose strong')
+				.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).fontWeight));
+			expect(weights.length).toBeGreaterThanOrEqual(1);
+			expect([...new Set(weights)]).toHaveLength(1);
+		});
+
+		test(`prose in ${slug} shows no literal emphasis marker (negative)`, async ({ page }) => {
+			await page.goto(`/docs/${slug}`, { timeout: NAV_TIMEOUT_MS });
+
+			const prose = await page.locator('article.prose').evaluate((article) => {
+				const copy = article.cloneNode(true);
+				if (!(copy instanceof HTMLElement)) return '';
+				for (const code of copy.querySelectorAll('pre, code')) code.remove();
+				return copy.textContent ?? '';
+			});
+			expect(prose.length).toBeGreaterThan(0);
+			expect(prose).not.toContain('**');
+		});
+	}
 
 	test('unknown slug displays 404 error page with back link', async ({ page }) => {
 		const response = await page.goto('/docs/this-slug-does-not-exist-ever');

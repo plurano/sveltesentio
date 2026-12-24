@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Run Scorecard
-        uses: ossf/scorecard-action@fa7117db83c52d787ae5a89f350999701505d78e # v2.5.0
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
         with:
           results_file: results.sarif
           results_format: sarif
@@ -37,7 +37,7 @@ jobs:
           path: results.sarif
           retention-days: 5
       - name: Upload to code-scanning
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: results.sarif
 
@@ -51,8 +51,16 @@ jobs:
     name: Scorecard threshold
     needs: analysis
     if: ${{ !cancelled() }}
+    # Two runs of one commit wait for each other, so that they cannot both open
+    # an issue. The group names the commit because GitHub keeps one waiting job
+    # per group: an older run must not replace the waiting run of a newer one.
+    # COMMIT and BRANCH in the issue step skip a commit that main has left.
+    concurrency:
+      group: scorecard-threshold-${{ github.sha }}
+      cancel-in-progress: false
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    # The score check retries for up to 8 minutes; the issue step runs after it.
+    timeout-minutes: 15
     permissions:
       contents: read
       issues: write
@@ -60,7 +68,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       - name: Check the published score
@@ -78,6 +86,8 @@ jobs:
           LABEL_COLOR: d93f0b
           LABEL_DESCRIPTION: The OpenSSF Scorecard score on main is below the threshold in scorecard.yml
           STATUS: ${{ job.status }}
+          COMMIT: ${{ github.sha }}
+          BRANCH: main
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           FAIL_BODY: 'The threshold job in scorecard.yml failed in $RUN: the published score is below 7, or no published result matches the commit. The next passing run closes this issue.'
           REPEAT_COMMENT: 'Still below the threshold, or no result for this commit: $RUN'

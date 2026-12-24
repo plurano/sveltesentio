@@ -100,13 +100,13 @@ Server-side is authoritative. Client-side audit is for UX telemetry
 
 ## `onAudit` contract
 
-| Signature | `(event: AiAuditEvent) => void | Promise<void>` |
-|---|---|
-| Called | After each prompt / response / error |
-| Sync on client | Fire-and-forget (non-blocking UI) |
-| Async on server | `await`-able (blocking until sink confirms) |
-| Errors in sink | Logged to stderr, don't throw — sink failure must not break user flow |
-| Ordering | Best-effort; use `correlationId` to reconstruct sequence |
+| Signature       | `(event: AiAuditEvent) => void \| Promise<void>`                      |
+| --------------- | --------------------------------------------------------------------- |
+| Called          | After each prompt / response / error                                  |
+| Sync on client  | Fire-and-forget (non-blocking UI)                                     |
+| Async on server | `await`-able (blocking until sink confirms)                           |
+| Errors in sink  | Logged to stderr, don't throw — sink failure must not break user flow |
+| Ordering        | Best-effort; use `correlationId` to reconstruct sequence              |
 
 Implementation shape:
 

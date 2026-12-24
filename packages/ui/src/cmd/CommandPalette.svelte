@@ -5,6 +5,10 @@ CommandPalette — a thin command palette over the pure `CommandRegistry`
 list, `aria-activedescendant` tracks the highlighted option) so it is keyboard-
 and screen-reader-accessible out of the box.
 
+Opened via the native `<dialog>` top layer (`showModal()`), above sticky/fixed
+page content and outside transformed ancestors. Focus returns to the prior
+active element when the palette closes.
+
 By repo policy the shadcn-svelte `Command` primitive (backed by `bits-ui`) is
 CLI-delivered into the consuming app (ADR-0014/0025); to use it, swap this
 markup for `<Command.Root>` etc. and keep driving it from this same registry.
@@ -14,6 +18,8 @@ Plain `tsc` does not type-check `.svelte`; the typed, tested logic lives in
 `./registry.ts` (search/rank) and `./keybinding.ts` (the `$mod+K` keymap).
 -->
 <script lang="ts">
+	import TopLayerDialog from '../dialog/TopLayerDialog.svelte';
+	import { liftIntoTopLayer } from '../dialog/dialog.js';
 	import { CommandRegistry, type Command } from './registry.js';
 	import { matchesShortcut } from './keybinding.js';
 
@@ -40,6 +46,7 @@ Plain `tsc` does not type-check `.svelte`; the typed, tested logic lives in
 
 	let query = $state('');
 	let activeIndex = $state(0);
+	let modalDialog = $state<HTMLDialogElement | null>(null);
 
 	const results = $derived(registry.search(query));
 	const listId = $derived(`${idBase}-list`);
@@ -66,6 +73,7 @@ Plain `tsc` does not type-check `.svelte`; the typed, tested logic lives in
 			event.preventDefault();
 			open = !open;
 		} else if (event.key === 'Escape' && open) {
+			event.preventDefault();
 			open = false;
 		}
 	}
@@ -83,6 +91,18 @@ Plain `tsc` does not type-check `.svelte`; the typed, tested logic lives in
 		}
 	}
 
+	function onDialogCancel(event: Event): void {
+		event.preventDefault();
+		open = false;
+	}
+
+	// Browsers fire `close` as a queued task, so a dialog unmounted by a quick
+	// close + reopen still fires it after the new one mounted; only the mounted
+	// node may close the palette.
+	function onDialogClose(event: Event): void {
+		if (event.currentTarget === modalDialog) open = false;
+	}
+
 	$effect(() => {
 		void query;
 		activeIndex = 0;
@@ -93,6 +113,15 @@ Plain `tsc` does not type-check `.svelte`; the typed, tested logic lives in
 		clampActive();
 	});
 
+	// Move focus to the search input once the dialog enters the top layer.
+	$effect(() => {
+		const node = modalDialog;
+		if (!open || !node) return;
+		return liftIntoTopLayer(node, () => {
+			node.querySelector<HTMLInputElement>('input')?.focus();
+		});
+	});
+
 	function labelFor(command: Command): string {
 		return command.subtitle ? `${command.title} — ${command.subtitle}` : command.title;
 	}
@@ -101,7 +130,14 @@ Plain `tsc` does not type-check `.svelte`; the typed, tested logic lives in
 <svelte:window onkeydown={onWindowKeydown} />
 
 {#if open}
-	<div class="ssentio-cmd__backdrop">
+	<TopLayerDialog
+		bind:node={modalDialog}
+		class="ssentio-cmd__dialog"
+		aria-label="Command palette"
+		aria-modal="true"
+		oncancel={onDialogCancel}
+		onclose={onDialogClose}
+	>
 		<!-- Dismiss overlay: a real <button> so it is click- AND keyboard-operable;
          Escape is also handled at the window level. -->
 		<button
@@ -111,13 +147,7 @@ Plain `tsc` does not type-check `.svelte`; the typed, tested logic lives in
 			tabindex="-1"
 			onclick={() => (open = false)}
 		></button>
-		<div
-			class="ssentio-cmd__panel"
-			role="dialog"
-			aria-modal="true"
-			aria-label="Command palette"
-			tabindex="-1"
-		>
+		<div class="ssentio-cmd__panel" tabindex="-1">
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
 				id={inputId}
@@ -141,8 +171,10 @@ Plain `tsc` does not type-check `.svelte`; the typed, tested logic lives in
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<li
 						id={optionId(index)}
-						class="ssentio-cmd__option"
-						class:ssentio-cmd__option--active={index === activeIndex}
+						class={[
+							'ssentio-cmd__option',
+							{ 'ssentio-cmd__option--active': index === activeIndex },
+						]}
 						role="option"
 						aria-selected={index === activeIndex}
 						onclick={() => runAt(index)}
@@ -161,13 +193,12 @@ Plain `tsc` does not type-check `.svelte`; the typed, tested logic lives in
 				{/if}
 			</ul>
 		</div>
-	</div>
+	</TopLayerDialog>
 {/if}
 
 <style>
-	.ssentio-cmd__backdrop {
-		position: fixed;
-		inset: 0;
+	/* `dialog` keeps specificity (0,2,1) above TopLayerDialog's scoped `padding: 0` (0,2,0). */
+	:global(dialog.ssentio-cmd__dialog[open]) {
 		display: flex;
 		justify-content: center;
 		align-items: flex-start;

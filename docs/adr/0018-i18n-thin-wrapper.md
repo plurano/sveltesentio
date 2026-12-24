@@ -60,7 +60,7 @@ The wrapper hides nothing from Paraglide's API — it locks the version, the hoo
 
 ## Evidence
 
-- `.workingdir/research/reaudit-d50-paraglide.md` §"A11y action items" — the 6-item contract above is a direct lift.
+- `.workingdir/research/reaudit-d50-paraglide.md` § "A11y action items" — the 6-item contract above is a direct lift.
 - `.workingdir/research/reaudit-d50-paraglide.md` §4 "Best-fit layout per device" — drives 3 switcher variants (`select` / `dialog` / `sheet`).
 - `.workingdir/research/deepread-arca.md:18,34,87` — arca's Paraglide integration is the reference.
 - `.workingdir/research/decisions-needed.md:252` — streamlining verdict: "D172 (`i18n`) Blocked on D50. Single adopter (arca); not enough evidence for either direction".

@@ -11,7 +11,7 @@ permissions:
 
 # The engine commit every hook, Makefile target and hosted job runs (.config/lefthook/engine.sh reads it).
 env:
-  PRAETOR_REF: 8684218e78b89d81585d2a482eebb48da18180f0
+  PRAETOR_REF: 460a9d84318bf5ee54cbc5c082ecd0b0ac95754c
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -55,28 +55,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       # ci-affected.mjs imports prettier to list the files the format check covers.
-      - &cache_pnpm
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.pnpm-store
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: ${{ runner.os }}-pnpm-
-      # Node.js 25 removes bundled Corepack; action-setup reads packageManager from package.json.
-      - &setup_pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - &pnpm_install
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
       - name: Detect affected packages and surfaces
         id: changes
-        env:
-          CI_EVENT: ${{ github.event_name }}
-          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
-          HEAD_REF: ${{ github.sha }}
-        run: node scripts/ci-affected.mjs
+        uses: ./.github/actions/detect-affected
 
   lint:
     name: Lint
@@ -89,12 +75,10 @@ jobs:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - &setup_node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - *cache_pnpm
-      - *setup_pnpm
-      - *pnpm_install
+      - uses: ./.github/actions/pnpm-install
       - name: Lint affected packages
         env:
           TURBO_FILTER: ${{ needs.detect-changes.outputs.turbo_filter }}
@@ -158,9 +142,7 @@ jobs:
     steps:
       - *checkout
       - *setup_node
-      - *cache_pnpm
-      - *setup_pnpm
-      - *pnpm_install
+      - uses: ./.github/actions/pnpm-install
       - name: Typecheck affected packages
         env:
           TURBO_FILTER: ${{ needs.detect-changes.outputs.turbo_filter }}
@@ -201,9 +183,7 @@ jobs:
     steps:
       - *checkout
       - *setup_node
-      - *cache_pnpm
-      - *setup_pnpm
-      - *pnpm_install
+      - uses: ./.github/actions/pnpm-install
       - name: Test affected packages
         env:
           TURBO_FILTER: ${{ needs.detect-changes.outputs.turbo_filter }}
@@ -232,9 +212,7 @@ jobs:
     steps:
       - *checkout
       - *setup_node
-      - *cache_pnpm
-      - *setup_pnpm
-      - *pnpm_install
+      - uses: ./.github/actions/pnpm-install
       - name: Build affected packages
         env:
           TURBO_FILTER: ${{ needs.detect-changes.outputs.turbo_filter }}
@@ -253,19 +231,17 @@ jobs:
     # Linux only (HISS-21, #328): job runs in the Playwright Linux container image.
     # Image tag must equal the lockfile Playwright version; scripts/check-playwright-image.mjs enforces.
     runs-on: ubuntu-26.04
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-resolute@sha256:dcf385f7a31aa1cbb0a7a0c97a539142bf70480b661f89f26a774ec1fe2edd1d
+    container: &playwright_container
+      image: mcr.microsoft.com/playwright:v1.66.1-resolute@sha256:07fc423d482c7c7f6d901f2f0ed3b1c8d091210f10d413a4ea03d8d3a24ec8d7
       options: --user 1001
     # Job steps resolve browsers under HOME otherwise; image preinstalls to /ms-playwright.
-    env:
+    env: &playwright_env
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
     timeout-minutes: 15
     steps:
       - *checkout
       - *setup_node
-      - *cache_pnpm
-      - *setup_pnpm
-      - *pnpm_install
+      - uses: ./.github/actions/pnpm-install
       # Every story is rendered in Chromium, Firefox and WebKit; an axe violation or a render error fails the run.
       # Stories come from every package, so the run is not narrowed to the affected ones.
       - name: Run every story with axe
@@ -287,19 +263,13 @@ jobs:
     # Linux only (HISS-21, #328): job runs in the Playwright Linux container image.
     # Image tag must equal the lockfile Playwright version; scripts/check-playwright-image.mjs enforces.
     runs-on: ubuntu-26.04
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-resolute@sha256:dcf385f7a31aa1cbb0a7a0c97a539142bf70480b661f89f26a774ec1fe2edd1d
-      options: --user 1001
-    # Job steps resolve browsers under HOME otherwise; image preinstalls to /ms-playwright.
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    container: *playwright_container
+    env: *playwright_env
     timeout-minutes: 15
     steps:
       - *checkout
       - *setup_node
-      - *cache_pnpm
-      - *setup_pnpm
-      - *pnpm_install
+      - uses: ./.github/actions/pnpm-install
       # auth, media, shell and apps/docs define `test:e2e`; the filter narrows the run to the affected ones.
       - name: Run end-to-end tests of affected packages
         env:
@@ -331,18 +301,13 @@ jobs:
     # Linux only (HISS-21, #328): baselines are generated in the Playwright Linux container
     # image so screenshots are platform-stable across developer machines and CI.
     runs-on: ubuntu-26.04
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-resolute@sha256:dcf385f7a31aa1cbb0a7a0c97a539142bf70480b661f89f26a774ec1fe2edd1d
-      options: --user 1001
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    container: *playwright_container
+    env: *playwright_env
     timeout-minutes: 15
     steps:
       - *checkout
       - *setup_node
-      - *cache_pnpm
-      - *setup_pnpm
-      - *pnpm_install
+      - uses: ./.github/actions/pnpm-install
       - name: Run visual regression tests
         env:
           HAS_STORIES: ${{ needs.detect-changes.outputs.has_stories }}
@@ -375,15 +340,14 @@ jobs:
     steps:
       - *checkout
       - *setup_node
-      - *cache_pnpm
-      - *setup_pnpm
-      - *pnpm_install
+      - uses: ./.github/actions/pnpm-install
       - run: pnpm audit --audit-level=high
 
   # Declared by the security:high facet. gitleaks owns secret scanning; trivy below scans
-  # dependencies and configuration only, so each finding has one owner. Both binaries are
-  # pinned by version and sha256 of the release archive; trivy's checksum list is also
-  # cosign-signed upstream, gitleaks publishes checksums only.
+  # dependencies and configuration only, so each finding has one owner. gitleaks is
+  # pinned by release tag, with its leading v, and sha256 of the release archive; trivy by
+  # image tag and digest. Renovate moves both parts of a pin together (customManagers in
+  # renovate.json).
   secret-scan:
     name: Secret scan (gitleaks)
     # Linux only (HISS-21, #328): gitleaks scans git history, which is the same on every platform.
@@ -397,12 +361,12 @@ jobs:
           persist-credentials: false
       - name: Install gitleaks
         env:
-          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_VERSION: v8.30.1
           GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
           set -euo pipefail
           curl -fsSL --max-time 120 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+            "https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
       - name: Scan the full history for secrets
@@ -417,19 +381,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install trivy
-        env:
-          TRIVY_VERSION: 0.75.0
-          TRIVY_SHA256: c6e65abddb348e25f10549df887045629cf28cc72453cd1c63acb717316b3f3f
-        run: |
-          set -euo pipefail
-          curl -fsSL --max-time 120 -o "$RUNNER_TEMP/trivy.tar.gz" \
-            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
-          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
       # Same threshold as the pnpm audit job: high and critical fail.
       - name: Scan lockfiles and configuration
-        run: '"$RUNNER_TEMP/trivy" fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress --skip-version-check .'
+        # Docker Hub dates its tags, so Renovate can apply the release age; it cannot on ghcr.io.
+        run: |
+          docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --workdir /repo \
+            docker.io/aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress --skip-version-check .
 
   # Declared by the web-package profile. The ruleset is .semgrep.yml in this
   # repository, never a registry pack, so a scan depends on the commit alone.
@@ -442,7 +400,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       - name: Replay the rule fixtures
@@ -464,7 +422,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       # Runs renovate-config-validator from the Renovate image the script pins by
@@ -486,7 +444,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       # CI=true makes a missing container runtime fail, not skip.
@@ -504,7 +462,7 @@ jobs:
           # The check compares the exports map at both revisions, so it needs
           # the base commit present, not just the head.
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       # No install step: the check uses only node builtins and git.
@@ -527,16 +485,49 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '26'
-      - *cache_pnpm
-      - *setup_pnpm
-      - *pnpm_install
+      - *setup_node
+      - uses: ./.github/actions/pnpm-install
       - name: Check that every label an issue form names exists
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/check-template-labels.mjs
+
+  # The other jobs run most of these checks one by one and in parallel. This one runs the
+  # target a contributor runs, so a check that only the Makefile names cannot be missed,
+  # and a reviewer finds one result for it (.coderabbit.yaml points here).
+  verify-all:
+    name: Repository gate (make verify-all)
+    # Runs on every pull request, documentation changes included: a skipped run is no evidence
+    # for the head. main takes changes only through pull requests, so a push does not repeat it.
+    if: github.event_name == 'pull_request'
+    # Linux only (HISS-21, #328): portability.yml runs lint, type check and tests on Linux, macOS and Windows.
+    runs-on: ubuntu-26.04
+    # Covers WORST_CASE_MS of scripts/check-renovate-config.mjs (1040 s) and
+    # scripts/check-workflows.mjs (940 s) plus 12 minutes for the other steps.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The head itself, because the result is evidence for that commit. The default is the
+          # merge commit GitHub builds, which the other jobs test.
+          ref: ${{ github.event.pull_request.head.sha }}
+          # The audit reads the commit history.
+          fetch-depth: 0
+          persist-credentials: false
+      - *setup_node
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: ./.github/actions/pnpm-install
+      # The launcher reads PRAETOR_REF above, installs that engine once and prints its path.
+      # The state folder is private and not in git, so a fresh checkout has none.
+      - name: Install the pinned engine and create the state folder
+        run: |
+          engine="$(sh .config/lefthook/engine.sh --print-path)"
+          "$engine" state init -if-absent .
+      - name: Run the repository gate
+        run: make verify-all
 
   ci-gate:
     name: CI Gate
@@ -560,6 +551,7 @@ jobs:
         workflow-lint,
         docs-drift,
         template-labels,
+        verify-all,
       ]
     # Linux only (HISS-21, #328): aggregates the results of the other jobs.
     runs-on: ubuntu-26.04
@@ -568,7 +560,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       # Every need must succeed; scripts/ci-gate.mjs lists the jobs that may skip and when.

@@ -1,5 +1,5 @@
 {
-  "name": "golusoris/sveltesentio",
+  "name": "plurano/sveltesentio",
   "build": {
     "dockerfile": "Dockerfile.praetor",
     "context": "."
@@ -18,12 +18,12 @@
       "bootstrap": {
         "version": 1,
         "state": "source-bundle",
-        "builderImage": "docker.io/library/golang@sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb",
+        "builderImage": "docker.io/library/golang@sha256:eb61c3873c97416fff0116553fff65d67a3549f72e11d9758849a689cdd8b523",
         "baseImage": "mcr.microsoft.com/devcontainers/base@sha256:91eff046d5c12318fc98e59258982b87ba896c467427ed8b5dab5a02107a5db7",
-        "sourceSHA256": "sha256:1c3a6094789a8fcb253a32b256f0385951e7441f8a89b395bdaaff66a5603e42",
-        "archiveSHA256": "sha256:d6712d32b9d9d3ad9c229114ad168e1651e9396423d23a6356e37026f732a11a",
+        "sourceSHA256": "sha256:2bba950e0192a55f5120c1fcafa7ba0a6eed74cc96cd03e145a26b03abcac5df",
+        "archiveSHA256": "sha256:3a43e6a6740e325cb5cac46ff9dc20fabca53097fab9ee092e1b82a6f326ea12",
         "archiveParts": 8,
-        "dockerfileSHA256": "sha256:aa025ffdbd55f5bfcca513e1fbcb99671981c0d71fac7e636ad6a28ef1a44d44"
+        "dockerfileSHA256": "sha256:9a90cddd04ada348d6404ca20f81aa0e44bd9e711f0ebbe4561e2a7cd1bca25d"
       }
     },
     "vscode": {

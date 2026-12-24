@@ -22,7 +22,7 @@ boundary).
 | Source                           | Library                                   | Where it runs      |
 | -------------------------------- | ----------------------------------------- | ------------------ |
 | User input (chat, comments)      | `<Markdown source>` (marked + DOMPurify)  | Runtime in browser |
-| Authored docs (`.md` files)      | `mdsvex` preprocessor                     | Build time         |
+| Authored docs (`.md` files)      | `mdsvex` Vite plugin                      | Build time         |
 | AI model output rendered to user | `<Markdown source>` (treat as untrusted!) | Runtime            |
 | Embedded help text in component  | `mdsvex` (`.svx` file)                    | Build time         |
 
@@ -37,7 +37,8 @@ pnpm add -D mdsvex
 ```
 
 `@sveltesentio/ui/markdown` re-exports both with the pin applied:
-`marked@^18`, `dompurify@^3`, `mdsvex@^0.12`.
+`marked@^18`, `dompurify@^3`. `mdsvex@^1` stays a dev dependency of
+the app that compiles the documents.
 
 ## Runtime: `<Markdown source>`
 
@@ -246,20 +247,40 @@ review must validate.
 
 ## Build-time: `mdsvex`
 
-```js
-// svelte.config.js
-import { mdsvex } from 'mdsvex';
+mdsvex 1 is a Vite plugin, not a Svelte preprocessor: it compiles each
+document to a Svelte component before the Svelte plugin sees it.
 
-export default {
-  extensions: ['.svelte', '.svx'],
-  preprocess: mdsvex({
-    extensions: ['.svx', '.md'],
-    layout: { _: './src/lib/layouts/Doc.svelte' },
-    rehypePlugins: [/* … */],
-    remarkPlugins: [/* … */],
-  }),
-};
+```js
+// vite.config.js
+import { sveltekit } from '@sveltejs/kit/vite';
+import { mdsvex } from 'mdsvex';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [
+    mdsvex({
+      extensions: ['.svx', '.md'],
+      templates: { default: '#lib/templates/Doc.svelte' },
+      parse_plugins: [/* … */],
+    }),
+    sveltekit(),
+  ],
+});
 ```
+
+List `.svx` and `.md` in `extensions` of `svelte.config.js` as well, so
+SvelteKit routes them.
+
+mdsvex 1 parses its own Markdown dialect rather than GitHub Markdown.
+Three differences change how a GitHub-rendered `.md` file reads:
+
+- `*x*` is bold and `_x_` is italic; `**x**` renders as bold inside
+  bold.
+- `~x~` is subscript, so a lone `~` (as in `~4 KB`) can swallow the
+  emphasis around it; escape it as `\~`.
+- `{…}` is a Svelte expression in prose. The docs app keeps braces as
+  text with a parse plugin,
+  [`apps/docs/mdsvex/escape-svelte.js`](../../apps/docs/mdsvex/escape-svelte.js).
 
 Authored `.md` / `.svx` files compile to Svelte components — no
 runtime sink, no DOMPurify needed:
@@ -269,7 +290,7 @@ runtime sink, no DOMPurify needed:
 title: Getting Started
 ---
 
-# {title}
+# {metadata.title}
 
 Use `<Markdown>` for runtime content.
 ```
@@ -406,7 +427,7 @@ See `docs/compliance/owasp-asvs-l2.md` for the full CSP recipe.
 - **Skipping SSR sanitization.** Some pipelines ship server-rendered
   HTML to APIs / archive — assume client-side might be bypassed.
 - **`mdsvex` for user input.** mdsvex is a compile-time
-  preprocessor; pointing it at runtime input is a build-time RCE
+  compiler; pointing it at runtime input is a build-time RCE
   vector.
 - **`{@html source}` directly anywhere.** If you're not going through
   `<Markdown>`, you're rolling your own sanitizer. Don't.

@@ -7,7 +7,7 @@
 		"@storybook/addon-svelte-csf": "5.1.6",
 		"@sveltejs/vite-plugin-svelte": "^7.3.0",
 		"@sveltesentio/testing": "workspace:*",
-		"@testing-library/jest-dom": "^7.0.0",
+		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/svelte": "^5.4.2",
 		"@xyflow/svelte": "^2.0.0",
 		"axe-core": "^4.13.0",
@@ -87,7 +87,7 @@
 	"repository": {
 		"directory": "packages/flow",
 		"type": "git",
-		"url": "git+https://github.com/golusoris/sveltesentio.git"
+		"url": "git+https://github.com/plurano/sveltesentio.git"
 	},
 	"scripts": {
 		"build": "tsc",
@@ -97,5 +97,5 @@
 	},
 	"sideEffects": false,
 	"type": "module",
-	"version": "0.7.2"
+	"version": "0.7.3"
 }

@@ -72,7 +72,7 @@ when variable row heights are needed. Pure logic + ARIA math live in
 >
 	<div class="ssentio-virtuallist__spacer" style:height={`${win.totalSize}px`}>
 		{#each win.items as item (item.index)}
-			{@const datum = items[item.index]}
+			{const datum = $derived(items[item.index])}
 			{#if datum !== undefined}
 				<div
 					class="ssentio-virtuallist__row"

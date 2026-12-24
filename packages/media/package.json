@@ -5,12 +5,12 @@
 	},
 	"description": "Media player (headless HLS model + a11y <Player> shell), responsive blur-up <Image>, and a preset-aware embla <Carousel> — Svelte 5",
 	"devDependencies": {
-		"@playwright/test": "1.65.1",
+		"@playwright/test": "1.66.1",
 		"@storybook/addon-svelte-csf": "5.1.6",
 		"@sveltejs/vite-plugin-svelte": "^7.3.0",
 		"@sveltesentio/core": "workspace:*",
 		"@sveltesentio/testing": "workspace:*",
-		"@testing-library/jest-dom": "^7.0.0",
+		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/svelte": "^5.4.2",
 		"axe-core": "^4.13.0",
 		"jsdom": "^31.0.0",
@@ -104,7 +104,7 @@
 	"repository": {
 		"directory": "packages/media",
 		"type": "git",
-		"url": "git+https://github.com/golusoris/sveltesentio.git"
+		"url": "git+https://github.com/plurano/sveltesentio.git"
 	},
 	"scripts": {
 		"build": "tsc",
@@ -115,5 +115,5 @@
 	},
 	"sideEffects": false,
 	"type": "module",
-	"version": "0.6.2"
+	"version": "0.6.3"
 }

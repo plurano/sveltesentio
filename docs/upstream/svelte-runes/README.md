@@ -6,7 +6,7 @@ last-verified: 2026-04-18
 
 # Svelte 5 runes — v5.55.4 snapshot
 
-Pinned: **^5.55.4** (snapshot version; the packages declare the peer `svelte: ">=5.56.4"`)
+Pinned: **`^5.55.4`** (snapshot version; the packages declare the peer `svelte: ">=5.56.4"`)
 Canonical: <https://svelte.dev/docs/svelte/what-are-runes>
 
 Runes are compiler-recognised symbols (no import). Use them in `.svelte` and `.svelte.ts`/`.svelte.js` files.

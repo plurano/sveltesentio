@@ -9,7 +9,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.3.0",
 		"@sveltesentio/core": "workspace:*",
 		"@sveltesentio/testing": "workspace:*",
-		"@testing-library/jest-dom": "^7.0.0",
+		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/svelte": "^5.4.2",
 		"axe-core": "^4.13.0",
 		"jsdom": "^31.0.0",
@@ -96,7 +96,7 @@
 	"repository": {
 		"directory": "packages/ai",
 		"type": "git",
-		"url": "git+https://github.com/golusoris/sveltesentio.git"
+		"url": "git+https://github.com/plurano/sveltesentio.git"
 	},
 	"scripts": {
 		"build": "tsc",
@@ -106,5 +106,5 @@
 	},
 	"sideEffects": false,
 	"type": "module",
-	"version": "0.7.0"
+	"version": "0.7.1"
 }

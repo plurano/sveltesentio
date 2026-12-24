@@ -559,8 +559,8 @@ it('gitleaks scan detects committed key', async () => {
    of `$env` boundary; SvelteKit may bundle it to client.
 3. **`PUBLIC_` prefix on a real secret.** Exposed in client
    bundle visible in DevTools.
-4. **Secrets in error messages.** `throw new Error(\`Invalid key
-   ${env.STRIPE_SECRET}\`)` gets logged, sent to Sentry, stored
+4. **Secrets in error messages.** ``throw new Error(`Invalid key ${env.STRIPE_SECRET}`)``
+   gets logged, sent to Sentry, stored
    forever.
 5. **Same secret across environments.** Test leak → prod
    compromised.

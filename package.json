@@ -4,7 +4,7 @@
 	"license": "EUPL-1.2",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/golusoris/sveltesentio.git"
+		"url": "git+https://github.com/plurano/sveltesentio.git"
 	},
 	"type": "module",
 	"scripts": {
@@ -46,13 +46,11 @@
 		"@typescript-eslint/eslint-plugin": "^8.70.0",
 		"@typescript-eslint/parser": "^8.70.0",
 		"@vitest/coverage-v8": "^5.0.0",
-		"dependency-cruiser": "18.8.0",
+		"dependency-cruiser": "18.9.1",
 		"eslint": "^10.10.0",
 		"eslint-config-prettier": "^10.1.8",
-		"eslint-plugin-sonarjs": "4.2.2",
+		"eslint-plugin-sonarjs": "4.2.3",
 		"eslint-plugin-svelte": "^3.23.0",
-		"husky": "^9.1.7",
-		"lint-staged": "^17.5.0",
 		"prettier": "^3.9.6",
 		"prettier-plugin-svelte": "^4.1.1",
 		"publint": "^0.3.25",
@@ -65,18 +63,9 @@
 		"web-vitals": "^6.2.3",
 		"yaml": "2.9.1"
 	},
-	"lint-staged": {
-		"*.{ts,svelte,js}": [
-			"eslint --fix",
-			"prettier --write"
-		],
-		"*.{json,md,yaml,yml,css,html}": [
-			"prettier --write"
-		]
-	},
 	"engines": {
 		"node": ">=24",
 		"pnpm": ">=12"
 	},
-	"packageManager": "pnpm@12.21.0"
+	"packageManager": "pnpm@12.30.1"
 }

@@ -8,17 +8,23 @@
 // The result must belong to COMMIT, the commit the analysis job scored: an
 // older result says nothing about main as it is now. The API can lag behind
 // the publish step for a moment, so a result for another commit is fetched
-// again, a bounded number of times.
+// again, a bounded number of times. The API stores a result twice: for the
+// repository, where the next publish replaces it, and for the commit. Either
+// address can answer 404 for a published result, so each attempt asks both.
+// The CDN keeps every answer, a 404 too, for an hour or longer, so each request
+// carries a random value and gets its own cache entry.
 //
 // Environment: REPOSITORY (github.com/<owner>/<name>), COMMIT (full sha),
 // THRESHOLD (number, 0..10). scorecard-threshold.test.mjs feeds it planted
 // results.
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const API = 'https://api.scorecard.dev/projects/';
-const FETCH_TIMEOUT_MS = 30_000;
-const ATTEMPTS = 6;
+// Worst case 10 * 2 * 15 s + 9 * 20 s = 8 min, inside the job's 15 min timeout.
+const FETCH_TIMEOUT_MS = 15_000;
+const ATTEMPTS = 10;
 const RETRY_DELAY_MS = 20_000;
 
 /**
@@ -29,7 +35,10 @@ const RETRY_DELAY_MS = 20_000;
  * @returns {{ verdict: 'pass' | 'fail' | 'stale', message: string }}
  */
 export function judge(result, { commit, threshold }) {
-	if (typeof result !== 'object' || result === null) {
+	if (result === null) {
+		return { verdict: 'stale', message: `no result is published for ${commit} yet` };
+	}
+	if (typeof result !== 'object') {
 		return { verdict: 'fail', message: 'the Scorecard API returned no result object' };
 	}
 	const { score, repo } = /** @type {{ score?: unknown, repo?: { commit?: unknown } }} */ (result);
@@ -96,6 +105,23 @@ function resolveThresholdIo(io) {
 }
 
 /**
+ * Asks both addresses once and returns the first verdict that is not stale.
+ *
+ * @param {(url: string) => Promise<unknown>} fetchResult
+ * @param {{ repository: string, commit: string, threshold: number }} config
+ * @returns {Promise<{ verdict: 'pass' | 'fail' | 'stale', message: string }>}
+ */
+async function attemptOnce(fetchResult, { repository, commit, threshold }) {
+	const base = `${API}${repository}`;
+	const want = { commit, threshold };
+	const latest = judge(await fetchResult(`${base}?fresh=${randomUUID()}`), want);
+	if (latest.verdict !== 'stale') return latest;
+	const own = judge(await fetchResult(`${base}?commit=${commit}&fresh=${randomUUID()}`), want);
+	if (own.verdict !== 'stale') return own;
+	return { verdict: 'stale', message: `${latest.message}; by commit: ${own.message}` };
+}
+
+/**
  * Reads the environment, fetches the published result and judges it.
  *
  * @param {Record<string, string | undefined>} env
@@ -109,10 +135,9 @@ export async function runThreshold(env, io = {}) {
 		log('scorecard-threshold: REPOSITORY, COMMIT and THRESHOLD (0..10) are required');
 		return 2;
 	}
-	const { repository, commit, threshold } = config;
 	let outcome = { verdict: 'fail', message: 'no attempt made' };
 	for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
-		outcome = judge(await fetchResult(`${API}${repository}`), { commit, threshold });
+		outcome = await attemptOnce(fetchResult, config);
 		if (outcome.verdict !== 'stale') break;
 		log(`scorecard-threshold: attempt ${attempt} of ${ATTEMPTS}: ${outcome.message}`);
 		if (attempt < ATTEMPTS) await sleep(delayMs);
@@ -121,12 +146,23 @@ export async function runThreshold(env, io = {}) {
 	return outcome.verdict === 'pass' ? 0 : 1;
 }
 
-async function defaultFetch(url) {
-	const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+/**
+ * Reads one result; null means the API holds none for this address (404).
+ *
+ * @param {string} url
+ * @param {typeof fetch} [fetchFn]
+ * @returns {Promise<unknown>}
+ */
+export async function defaultFetch(url, fetchFn = fetch) {
+	const response = await fetchFn(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+	if (response.status === 404) return null;
 	if (!response.ok) {
 		throw new Error(`GET ${url}: HTTP ${response.status}`);
 	}
-	return response.json();
+	const body = await response.json();
+	// null is the 404 answer above; a 200 without a result is an API fault.
+	if (body === null) throw new Error(`GET ${url}: HTTP ${response.status} with a null body`);
+	return body;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

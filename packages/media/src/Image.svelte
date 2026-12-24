@@ -74,8 +74,7 @@ The tested logic lives in `./image` + `./lqip`; this file is a thin view.
 		<span class="ssentio-image__lqip" style={placeholderStyle} aria-hidden="true"></span>
 	{/if}
 	<img
-		class="ssentio-image__img"
-		class:ssentio-image__img--loaded={loaded}
+		class={['ssentio-image__img', { 'ssentio-image__img--loaded': loaded }]}
 		src={attrs.src}
 		srcset={attrs.srcset || undefined}
 		sizes={attrs.srcset ? attrs.sizes : undefined}

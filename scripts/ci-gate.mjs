@@ -37,6 +37,7 @@ export const CHANGE_SCOPED = Object.freeze([
 
 export const EVENT_SCOPED = Object.freeze({
 	'pr-title': 'pull_request',
+	'verify-all': 'pull_request',
 	'docs-drift': 'pull_request',
 });
 

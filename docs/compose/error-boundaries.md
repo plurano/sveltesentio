@@ -236,7 +236,7 @@ export const handleError: HandleClientError = ({ error: err, status }) => {
    bug — catch it here.
 6. **Log with structured attributes, not string-interpolated
    messages.** `console.error('server_error', {...})` is grep-able
-   - OTel-parseable; `console.error(\`error in ${path}\`)` isn't.
+   - OTel-parseable; ``console.error(`error in ${path}`)`` isn't.
 7. **Server + client hooks in parallel.** Both must exist. Only
    client-side `handleError` catches client-thrown errors; only
    server-side catches SSR errors.
