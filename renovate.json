@@ -5,7 +5,6 @@
 	"rebaseWhen": "auto",
 	"postUpdateOptions": ["pnpmDedupe"],
 	"vulnerabilityAlerts": {
-		"enabled": true,
 		"groupName": null,
 		"labels": ["security"],
 		"minimumReleaseAge": null,
@@ -61,6 +60,11 @@
 				"jsdom"
 			],
 			"groupName": "test tooling"
+		},
+		{
+			"description": "Storybook addons peer on the matching storybook major, so the set moves together; @storybook/addon-vitest also matches the test tooling rule, so this later rule moves it back",
+			"matchPackageNames": ["storybook", "@storybook/**"],
+			"groupName": "storybook"
 		},
 		{
 			"description": "mcr.microsoft.com publishes no release timestamp Renovate reads (its docker datasource dates tags only on Docker Hub), so the 3-day minimumReleaseAge would withhold every tag; scripts/check-playwright-image.mjs refuses an image tag that differs from the lockfile playwright version, and npm playwright keeps its 3-day wait, so the image cannot land before its npm twin has aged.",
