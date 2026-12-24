@@ -363,10 +363,10 @@ describe('runThreshold: branches', () => {
 describe('scorecard.yml threshold job', () => {
 	const file = fileURLToPath(new URL('../.github/workflows/scorecard.yml', import.meta.url));
 
-	it('runs one at a time, so that two runs cannot change the issue at once', () => {
+	it('runs one at a time per commit, so that no older run replaces a waiting newer one', () => {
 		const { threshold } = parse(readFileSync(file, 'utf8')).jobs;
 		assert.deepEqual(threshold.concurrency, {
-			group: 'scorecard-threshold',
+			group: 'scorecard-threshold-${{ github.sha }}',
 			'cancel-in-progress': false,
 		});
 	});

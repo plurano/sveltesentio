@@ -16,8 +16,9 @@
 # - REPEAT_COMMENT: body text when commenting on existing open issue
 # - PASS_COMMENT: body text when closing issue on success
 # - COMMIT, BRANCH: optional, both or neither. When set, only a run for the current head of
-#   BRANCH changes the issue; a run for an older commit logs that and changes nothing. The
-#   caller must let one job at a time get here, or a newer run could write first.
+#   BRANCH changes the issue; a run for an older commit logs that and changes nothing.
+#   The head is read once, right before the first write. A push after that read does not
+#   stop the write; the run for the new head then corrects the issue.
 #
 # The three texts may contain the literal $RUN, which is replaced with the run URL.
 

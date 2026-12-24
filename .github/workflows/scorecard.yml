@@ -51,11 +51,12 @@ jobs:
     name: Scorecard threshold
     needs: analysis
     if: ${{ !cancelled() }}
-    # Retries can stretch a run over the next merge. One job at a time, and
-    # COMMIT and BRANCH in the issue step, keep an older run from changing the
-    # shared issue after a newer one.
+    # Two runs of one commit wait for each other, so that they cannot both open
+    # an issue. The group names the commit because GitHub keeps one waiting job
+    # per group: an older run must not replace the waiting run of a newer one.
+    # COMMIT and BRANCH in the issue step skip a commit that main has left.
     concurrency:
-      group: scorecard-threshold
+      group: scorecard-threshold-${{ github.sha }}
       cancel-in-progress: false
     runs-on: ubuntu-26.04
     timeout-minutes: 10
