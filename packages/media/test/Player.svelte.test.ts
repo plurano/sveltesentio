@@ -88,7 +88,7 @@ describe('Player', () => {
 			{ timeout: 25_000 },
 		);
 		expect(customElements.get('video-compat-skin')).toBeDefined();
-	}, 30_000);
+	});
 
 	it('names a load failure and keeps the native controls', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

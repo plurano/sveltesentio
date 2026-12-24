@@ -103,7 +103,7 @@ describe('registerPlayerElements', () => {
 			{ timeout: 25_000 },
 		);
 		expect(insert.mock.calls.filter(([node]) => node === skin)).toHaveLength(1);
-	}, 30_000);
+	});
 
 	it('rejects an HLS element the app has not registered', async () => {
 		const elements = resolvePlayerElements({
