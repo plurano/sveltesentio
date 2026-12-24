@@ -170,12 +170,11 @@
 		},
 		{
 			"customType": "regex",
-			"datasourceTemplate": "github-release-attachments",
-			"depNameTemplate": "aquasecurity/trivy",
-			"description": "trivy in ci.yml: release tag and archive checksum move together; the shared preset moves a version without its checksum, and matches no tag with a leading v",
+			"datasourceTemplate": "docker",
+			"description": "trivy image in ci.yml: tag and digest move together; a GitHub release lookup of aquasecurity/trivy fails on the hosted app, and its docker datasource dates tags only on Docker Hub",
 			"managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
 			"matchStrings": [
-				"TRIVY_VERSION: (?<currentValue>v\\d+\\.\\d+\\.\\d+)\\s+TRIVY_SHA256: (?<currentDigest>[0-9a-f]{64})\\s"
+				"\\s(?<depName>docker\\.io/aquasec/trivy):(?<currentValue>\\d+\\.\\d+\\.\\d+)@(?<currentDigest>sha256:[0-9a-f]{64})\\s"
 			]
 		}
 	]
