@@ -13,7 +13,7 @@ Invariants (ADR-0061 / AGENTS.md):
   the status announcements come from the Video.js skin; none are reimplemented.
 
 The server renders native `controls`, so files play before (or without) the
-Video.js modules. Labels follow the nearest `lang` attribute. `bind:player` gives
+Video.js modules; HLS needs them. Labels follow the nearest `lang` attribute. `bind:player` gives
 the Video.js element, whose `store` holds state and actions, once it is usable.
 -->
 <script lang="ts">
@@ -23,7 +23,7 @@ the Video.js element, whose `store` holds state and actions, once it is usable.
 	import type { VideoPlayerElement } from '@videojs/html/video';
 	import { assertCaptionsContract, type MediaTrack } from './player-controls.js';
 	import {
-		reconnect,
+		reconnectIfNeeded,
 		registerPlayerElements,
 		resolvePlayerElements,
 		type PlayerStreamType,
@@ -80,12 +80,11 @@ the Video.js element, whose `store` holds state and actions, once it is usable.
 		player = $bindable(),
 	}: Props = $props();
 
-	// One-shot mount-time invariant (WCAG 1.2.2): refuse to mount a caption-less
-	// video. Props are read once by design — the contract is fixed at construction.
-	// svelte-ignore state_referenced_locally
-	assertCaptionsContract(viewType, tracks);
-
-	const elements = $derived(resolvePlayerElements({ src, type, viewType, streamType, hlsElement }));
+	const elements = $derived.by(() => {
+		// WCAG 1.2.2: refuse a caption-less video, at mount and after every change.
+		assertCaptionsContract(viewType, tracks);
+		return resolvePlayerElements({ src, type, viewType, streamType, hlsElement });
+	});
 	// Tag names, not the object: a new `src` for the same tags must not detach `player`.
 	const playerTag = $derived(elements.player);
 	const skinTag = $derived(elements.skin);
@@ -114,17 +113,20 @@ the Video.js element, whose `store` holds state and actions, once it is usable.
 
 	$effect(() => {
 		const element = host;
+		if (!element) return;
 		let current = true;
-		registerPlayerElements({ player: playerTag, skin: skinTag, media: mediaTag }).then(
-			(askedTooEarly) => {
+		registerPlayerElements({ player: playerTag, skin: skinTag, media: mediaTag }, element).then(
+			() => {
 				if (!current) return;
-				if (askedTooEarly && element) reconnect(element);
+				reconnectIfNeeded(element);
 				ready = true;
-				player = element as PlayerElement | undefined;
+				player = element as PlayerElement;
 			},
 			(error: unknown) => {
-				// The native controls stay, so a file source still plays.
-				console.warn('[media/player] Video.js failed to load, using native controls:', error);
+				console.warn(
+					'[media/player] Video.js failed to load. Files keep the native controls, HLS cannot play:',
+					error,
+				);
 			},
 		);
 		return () => {

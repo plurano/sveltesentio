@@ -56,6 +56,11 @@ describe('Player', () => {
 		expect(() => render(Player, { src: '/clip.mp4', title: 'No captions' })).toThrow(ProblemError);
 	});
 
+	it('throws when a mounted audio player becomes a video without tracks', async () => {
+		const { rerender } = render(Player, { src: '/a.mp4', title: 'Track', viewType: 'audio' });
+		await expect(rerender({ viewType: 'video' })).rejects.toThrow(ProblemError);
+	});
+
 	it('accepts an explicit empty tracks opt-out for video', () => {
 		const { container } = render(Player, {
 			src: '/clip.mp4',

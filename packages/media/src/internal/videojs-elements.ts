@@ -88,24 +88,34 @@ export function resolvePlayerElements(source: PlayerSource): PlayerElements {
 	};
 }
 
+/** Players whose skin or media element connected before the player was defined. */
+const askedTooEarly = new WeakSet<HTMLElement>();
+
 /**
- * Register the elements plus the i18n provider. Safe to call repeatedly: modules
+ * Register the elements of the mounted `player` plus the i18n provider. Safe to call repeatedly: modules
  * load once and Video.js skips tags that are already defined.
  *
  * The skin's `<media-container>` and the media element ask for their player once,
  * when they connect. Without an answer the controls render, but keyboard shortcuts
  * or playback state never work. So the player goes first here.
  *
- * Resolves to `true` when those tags were already defined and may have asked too
- * early: an app that imports its own media element, or a page that showed another
- * preset before. The caller then needs {@link reconnect}.
+ * Those tags may already be defined and have asked too early: in an app that imports its
+ * own media element, or on a page that showed another preset before. Such a player is
+ * remembered until {@link reconnectIfNeeded}, because the call that notices it may be
+ * superseded by a new source, or fail, before the skin has loaded.
  */
-export async function registerPlayerElements(elements: PlayerElements): Promise<boolean> {
+export async function registerPlayerElements(
+	elements: PlayerElements,
+	player: HTMLElement,
+): Promise<void> {
 	const playerWasMissing = customElements.get(elements.player) === undefined;
 	await Promise.all([import('@videojs/html/i18n'), REGISTER[elements.player]?.()]);
-	const askedTooEarly =
+	if (
 		playerWasMissing &&
-		['media-container', elements.media].some((tag) => customElements.get(tag) !== undefined);
+		['media-container', elements.media].some((tag) => customElements.get(tag) !== undefined)
+	) {
+		askedTooEarly.add(player);
+	}
 	await Promise.all([REGISTER[elements.skin]?.(), REGISTER[elements.media]?.()]);
 	if (elements.media.includes('-') && !customElements.get(elements.media)) {
 		throw new ProblemError({
@@ -115,7 +125,11 @@ export async function registerPlayerElements(elements: PlayerElements): Promise<
 			type: 'https://sveltesentio.dev/problems/media/element-not-registered',
 		});
 	}
-	return askedTooEarly;
+}
+
+/** Reconnect a player that {@link registerPlayerElements} remembered; at most once. */
+export function reconnectIfNeeded(player: HTMLElement): void {
+	if (askedTooEarly.delete(player)) reconnect(player);
 }
 
 /**

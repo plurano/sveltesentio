@@ -29,7 +29,10 @@ pnpm add @sveltesentio/media @videojs/html
 />
 ```
 
-The server renders a native `<video controls>`. After mount, the browser loads the Video.js modules this source needs and the Compat skin takes over. If they fail to load, the native controls stay and files still play.
+After mount, the browser loads the Video.js modules this source needs and the Compat skin takes over. Until then, and if they fail to load:
+
+- **Files** play with the native controls that the server rendered.
+- **HLS** shows an empty box of the final size, because the engine is one of those modules.
 
 | Prop          | Default     | Meaning                                                           |
 | ------------- | ----------- | ----------------------------------------------------------------- |
@@ -76,7 +79,7 @@ pnpm add @videojs/hlsjs-video
 <Player src="/legacy/index.m3u8" title="Archive" tracks={[]} hlsElement="hlsjs-video" />
 ```
 
-The import registers the element. Without it, `<Player>` logs a warning and keeps the native controls.
+The import registers the element. Without it, `<Player>` logs a warning and the stream does not play.
 
 ### Protected content
 

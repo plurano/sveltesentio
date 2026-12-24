@@ -54,11 +54,13 @@ test('the player keeps the size of a native one in a parent that shrinks to fit'
 	expect(box).toMatchObject({ width: 300, height: 168.75 });
 });
 
-test('autoplay starts muted', async ({ page }) => {
-	await openPlayer(page, '?case=autoplay');
-	await settleWebVitals(page);
-	await expectState(page, { paused: false, muted: true });
-});
+for (const name of ['autoplay', 'autoplay-hls']) {
+	test(`${name} starts muted`, async ({ page }) => {
+		await openPlayer(page, `?case=${name}`);
+		await settleWebVitals(page);
+		await expectState(page, { paused: false, muted: true });
+	});
+}
 
 test('a video player works after an audio player on the same page', async ({ page }) => {
 	await openPlayer(page, '?case=sequence');

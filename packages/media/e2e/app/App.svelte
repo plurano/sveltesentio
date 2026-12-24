@@ -15,6 +15,7 @@
 		hlsjs: { src: '/media/hls-ts/index.m3u8', tracks, hlsElement: 'hlsjs-video' },
 		audio: { src: '/media/clip.webm', viewType: 'audio' },
 		autoplay: { src: '/media/clip.webm', tracks, autoplay: true },
+		'autoplay-hls': { src: '/media/hls/index.m3u8', tracks, autoplay: true },
 		sequence: { src: '/media/clip.webm', tracks, autoplay: true },
 		change: { src: '/media/hls/index.m3u8', tracks },
 		pair: { src: '/media/clip.webm', tracks },

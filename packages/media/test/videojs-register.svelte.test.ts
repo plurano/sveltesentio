@@ -1,8 +1,11 @@
 // Runs in the component project: registration needs a DOM with `customElements`.
 import { ProblemError } from '@sveltesentio/core/problem';
+import { render } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
+import Player from '../src/Player.svelte';
 import {
 	reconnect,
+	reconnectIfNeeded,
 	registerPlayerElements,
 	resolvePlayerElements,
 } from '../src/internal/videojs-elements.js';
@@ -13,14 +16,38 @@ vi.mock('@videojs/html/audio/player', async (importOriginal) => {
 	return importOriginal();
 });
 
+// The live skin arrives when a test says so.
+const liveSkin = vi.hoisted(() => {
+	let resolve = (): void => {};
+	const promise = new Promise<void>((done) => {
+		resolve = done;
+	});
+	return { promise, resolve };
+});
+vi.mock('@videojs/html/live-video/compat-skin', async (importOriginal) => {
+	await liveSkin.promise;
+	return importOriginal();
+});
+
+/** A mounted player, and whether its skin was put in place again. */
+function mountedPlayer(): { player: HTMLElement; reconnected: () => boolean } {
+	const player = document.createElement('div');
+	player.innerHTML = '<div></div>';
+	const insert = vi.spyOn(player, 'insertBefore');
+	return { player, reconnected: () => insert.mock.calls.length > 0 };
+}
+
 describe('registerPlayerElements', () => {
 	// First: the order shows only while none of the tags are defined.
 	it('defines the player before the skin, even when the skin loads faster', async () => {
 		const define = vi.spyOn(customElements, 'define');
-		const askedTooEarly = await registerPlayerElements(
+		const { player, reconnected } = mountedPlayer();
+		await registerPlayerElements(
 			resolvePlayerElements({ src: '/a.mp3', viewType: 'audio', streamType: 'on-demand' }),
+			player,
 		);
-		expect(askedTooEarly).toBe(false);
+		reconnectIfNeeded(player);
+		expect(reconnected()).toBe(false);
 		const order = define.mock.calls.map(([tag]) => tag);
 		define.mockRestore();
 
@@ -29,15 +56,43 @@ describe('registerPlayerElements', () => {
 		expect(order.indexOf('audio-player')).toBeLessThan(order.indexOf('media-container'));
 	});
 
-	it('reports a skin that was defined before this player, once', async () => {
+	it('reconnects a skin that was defined before this player, once', async () => {
 		const elements = resolvePlayerElements({
 			src: '/a.mp4',
 			viewType: 'video',
 			streamType: 'on-demand',
 		});
-		expect(await registerPlayerElements(elements)).toBe(true);
-		expect(await registerPlayerElements(elements)).toBe(false);
+		const first = mountedPlayer();
+		await registerPlayerElements(elements, first.player);
+		reconnectIfNeeded(first.player);
+		expect(first.reconnected()).toBe(true);
+
+		const second = mountedPlayer();
+		await registerPlayerElements(elements, second.player);
+		reconnectIfNeeded(second.player);
+		expect(second.reconnected()).toBe(false);
 	});
+
+	it('still reconnects when the source changes while the skin loads', async () => {
+		const { container, rerender } = render(Player, {
+			src: '/a.mp4',
+			title: 'Live',
+			tracks: [],
+			streamType: 'live',
+		});
+		const player = container.querySelector('live-video-player') as HTMLElement;
+		const skin = player.firstElementChild;
+		const insert = vi.spyOn(player, 'insertBefore');
+		await customElements.whenDefined('live-video-player');
+		await rerender({ src: '/a.m3u8' });
+		liveSkin.resolve();
+
+		await vi.waitFor(
+			() => expect(container.querySelector('hls-video')).not.toHaveAttribute('controls'),
+			{ timeout: 25_000 },
+		);
+		expect(insert.mock.calls.filter(([node]) => node === skin)).toHaveLength(1);
+	}, 30_000);
 
 	it('rejects an HLS element the app has not registered', async () => {
 		const elements = resolvePlayerElements({
@@ -46,7 +101,9 @@ describe('registerPlayerElements', () => {
 			streamType: 'on-demand',
 			hlsElement: 'unregistered-video',
 		});
-		await expect(registerPlayerElements(elements)).rejects.toThrow(ProblemError);
+		await expect(registerPlayerElements(elements, mountedPlayer().player)).rejects.toThrow(
+			ProblemError,
+		);
 	});
 
 	it.each([
@@ -57,7 +114,7 @@ describe('registerPlayerElements', () => {
 	] as const)('defines every element of the %s %s preset', async (viewType, streamType, src) => {
 		const elements = resolvePlayerElements({ src, viewType, streamType });
 
-		await registerPlayerElements(elements);
+		await registerPlayerElements(elements, mountedPlayer().player);
 
 		const tags = ['media-i18n', elements.player, elements.skin, elements.media];
 		expect(tags.filter((tag) => customElements.get(tag) === undefined)).toEqual([]);

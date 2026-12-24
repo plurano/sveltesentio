@@ -38,7 +38,7 @@ Engine logic factored **out** of any UI shell -> downstream already on raw `hls.
 
 ## Invariants
 
-- **Captions required for any consumer-supplied video** — `<Player>` refuses to mount without `tracks` prop or explicit `tracks={[]}` opt-out. WCAG 2.2 AA 1.2.2 enforcement.
+- **Captions required for any consumer-supplied video** — `<Player>` throws without `tracks` prop or explicit `tracks={[]}` opt-out, at mount and on later prop change. WCAG 2.2 AA 1.2.2 enforcement.
 - **Autoplay off by default.** Consumers opt in with `autoplay` prop; component sets `muted` automatically (browser autoplay policy).
 - **Reduced-motion** — carousel auto-advance respects `prefers-reduced-motion: reduce` (override via `autoplayRespectReducedMotion={false}` on accessible marketing pages).
 - **Target size** — carousel nav buttons default to `size="icon"` (28 px) on desktop; auto-upgrade to 44 × 44 CSS px on touch / TV presets. Default `icon-sm` fails WCAG 2.5.8 enhanced; documented in [ADR-0012](../../docs/adr/0012-embla-carousel-via-shadcn.md).
