@@ -64,7 +64,7 @@ HLS uses the engine built into `@videojs/html`, in every supported browser. It d
 
 ### MPEG-TS and AES-128 streams
 
-Repackaging to fMP4 is the better fix. If you cannot, use the `hls.js` adapter:
+For MPEG-TS, repackaging to fMP4 is the better fix. AES-128 streams stay encrypted after that, so they always need the `hls.js` adapter:
 
 ```bash
 pnpm add @videojs/hlsjs-video
