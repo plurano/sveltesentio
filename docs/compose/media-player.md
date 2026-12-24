@@ -29,7 +29,7 @@ pnpm add @sveltesentio/media @videojs/html
 />
 ```
 
-The server renders a native `<video controls>`. After mount, the browser loads the Video.js modules this source needs and the default skin takes over. If they fail to load, the native controls stay and files still play.
+The server renders a native `<video controls>`. After mount, the browser loads the Video.js modules this source needs and the Compat skin takes over. If they fail to load, the native controls stay and files still play.
 
 | Prop          | Default     | Meaning                                                           |
 | ------------- | ----------- | ----------------------------------------------------------------- |
@@ -54,6 +54,8 @@ The server renders a native `<video controls>`. After mount, the browser loads t
 | HLS with MPEG-TS or AES-128     | With `hlsElement="hlsjs-video"`                                 |
 | HLS without a `.m3u8` extension | Yes, with `type="application/vnd.apple.mpegurl"`                |
 | DASH, YouTube, Vimeo            | No, throws a `ProblemError`; compose the elements from Video.js |
+
+`type` decides first, then the file extension, then the host. A file on the domain of a streaming service therefore plays as a file.
 
 HLS uses the engine built into `@videojs/html`, in every supported browser. It does not need `hls.js`. The built-in engine does not play VP9 or AV1 in HLS, MPEG-TS segments, raw AAC segments or segments encrypted with AES-128, and it skips the partial segments of low-latency HLS.
 
@@ -132,7 +134,7 @@ Set the variables on any ancestor and use your tokens, not hex colours (see [the
 ```
 
 - `--ssentio-player-aspect-ratio` reserves the video box before the modules load. The default is `16 / 9`.
-- `--ssentio-player-scale-unit` sizes the controls. The default is `1rem`.
+- `--ssentio-player-scale-unit` sizes the controls. The default is `1.25rem`. Below `1.2rem` the time slider is smaller than the 24 px target WCAG 2.2 asks for.
 - `--media-font-family`, `--media-border-color`, `--media-object-fit` and `--media-object-position` come from Video.js.
 - Style captions with `::cue`.
 - Audio skins follow the CSS `color-scheme`.
@@ -276,7 +278,7 @@ Use a short local clip, not a public CDN. The suite in `packages/media/e2e/` cov
 
 - **`tracks={[]}` on video with speech.** It silences the check and fails WCAG 1.2.2.
 - **Autoplay with sound.** Browsers block it.
-- **Copying the default skin to change a colour.** Use the variables.
+- **Copying the skin to change a colour.** Use the variables.
 - **Hiding the captions or quality menu.** Viewers need both.
 - **Sending play events without consent.** They are personal data once tied to a user.
 

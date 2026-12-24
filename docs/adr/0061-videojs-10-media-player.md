@@ -16,7 +16,7 @@ Video.js 10 has no Svelte package. `@videojs/html` ships web components, which S
 ## Decision
 
 1. **Peer**: `@videojs/html` `>=10.10.0 <11`, optional, because `./image`, `./carousel` and the `./player` helpers work without it. The `vidstack` and `hls.js` peers go.
-2. **`<Player>` renders Video.js**: the player, its default skin and the media element. Our keyboard mapping and control markup are deleted; the skin supplies controls, shortcuts, gestures, captions and quality menus, the error dialog and status announcements.
+2. **`<Player>` renders Video.js**: the player, its [Compat skin](#skin) and the media element. Our keyboard mapping and control markup are deleted; the skin supplies controls, shortcuts, gestures, captions and quality menus, the error dialog and status announcements.
 3. **HLS engine**: the one built into `@videojs/html` (`hls-video`, `hls-audio`). It needs no `hls.js`. The `hlsElement` prop names another element, such as `hlsjs-video`, for streams the built-in engine cannot play; the app installs and imports it. `createHlsAttachment` stays for apps that bring their own engine; it takes the constructor as an argument and imports nothing.
 4. **Loading**: elements register through dynamic imports after mount, the player before the skin. The skin's container and the media element look for their player once, when they connect; without an answer, keyboard shortcuts or playback state never work. When an app or another preset on the page has defined them earlier, `<Player>` connects them again. The server renders the native element with `controls`, so files play before, or without, the Video.js modules.
 5. **What stays ours**: the caption requirement for video, autoplay only when asked for and then muted, and a required accessible name.
@@ -28,11 +28,28 @@ Video.js 10 has no Svelte package. `@videojs/html` ships web components, which S
 | ---------------------------------------------------------- | ------------------------------------------- |
 | HLS in every supported browser                             | from the `src` extension or the `type` prop |
 | Live controls with a live button                           | `streamType="live"`                         |
-| Quality, speed, audio track and captions menus             | default skin                                |
+| Quality, speed, audio track and captions menus             | Compat skin                                 |
 | Chapter segments and thumbnail previews on the time slider | `chapters` and `metadata` tracks            |
 | Translated labels                                          | nearest `lang` attribute                    |
-| AirPlay, Google Cast, picture-in-picture                   | default skin                                |
+| AirPlay, Google Cast, picture-in-picture                   | Compat skin                                 |
 | Player state and actions                                   | `bind:player`, then `player.store`          |
+
+### Skin
+
+Video.js ships four skins with the same shortcuts and gestures. `<Player>` uses Compat, because the player must stay within the interaction budget of 200 ms ([principles.md](../principles.md) §2.9) on slow machines too.
+
+The Default skin blurs what lies behind its controls and animates `filter: blur()`. In WebKit without a GPU, a key press then took up to 608 ms until the next frame, while a native `<video>` stayed at 32 ms. The handlers themselves needed at most 12 ms. The four skins compared in WebKit, two rounds on one CPU:
+
+| Skin     | Median key press | Slowest        | Notes                                           |
+| -------- | ---------------- | -------------- | ----------------------------------------------- |
+| Default  | 44 ms, 24 ms     | 128 ms, 80 ms  | Blurred surfaces                                |
+| Neutral  | 72 ms, 40 ms     | 592 ms, 144 ms | Blurred surfaces                                |
+| Compat   | 16 ms, 16 ms     | 128 ms, 48 ms  | No blur, and it looks the same in every browser |
+| Scaffold | 16 ms, 16 ms     | 24 ms, 72 ms   | A base for an own design, without transitions   |
+
+At its default size the time slider of Compat is 20 px high and its thumb is too close to the buttons for WCAG 2.2, criterion 2.5.8 (24 px targets). `<Player>` therefore sets `--media-scale-unit` to `1.25rem`, which makes the slider 25 px and the buttons 45 px high. The axe checks in `packages/media/e2e/accessibility.spec.ts` fail at `1rem`.
+
+An app that wants another skin composes the elements from `@videojs/html` directly.
 
 ### Known gaps
 

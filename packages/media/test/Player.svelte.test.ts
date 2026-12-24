@@ -75,11 +75,15 @@ describe('Player', () => {
 		const video = container.querySelector('video');
 		expect(video).toHaveAttribute('controls');
 
-		await vi.waitFor(() => {
-			expect(video).not.toHaveAttribute('controls');
-		});
-		expect(customElements.get('video-skin')).toBeDefined();
-	});
+		// The first import transforms all of Video.js: over 7 s with coverage on a CI runner.
+		await vi.waitFor(
+			() => {
+				expect(video).not.toHaveAttribute('controls');
+			},
+			{ timeout: 25_000 },
+		);
+		expect(customElements.get('video-compat-skin')).toBeDefined();
+	}, 30_000);
 
 	it('names a load failure and keeps the native controls', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -105,7 +109,7 @@ describe('Player', () => {
 			tracks: captions,
 			crossorigin: 'anonymous',
 		});
-		const media = container.querySelector('video-player > video-skin > hls-video');
+		const media = container.querySelector('video-player > video-compat-skin > hls-video');
 		expect(media).toHaveAttribute('src', '/index.m3u8');
 		expect(media).toHaveAttribute('crossorigin', 'anonymous');
 		expect(media?.querySelector('track')).toHaveAttribute('src', '/en.vtt');
@@ -118,7 +122,9 @@ describe('Player', () => {
 			tracks: [],
 			streamType: 'live',
 		});
-		expect(container.querySelector('live-video-player > live-video-skin')).toBeInTheDocument();
+		expect(
+			container.querySelector('live-video-player > live-video-compat-skin'),
+		).toBeInTheDocument();
 	});
 
 	it('passes title and poster to the player element', () => {

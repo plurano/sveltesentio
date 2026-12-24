@@ -24,17 +24,35 @@ for (const name of ['file', 'hls', 'hlsjs', 'audio']) {
 		await settleWebVitals(page);
 		await expectState(page, { paused: true, muted: false });
 
+		// Firefox reports an error for sound-only media with sound on a machine without an
+		// audio device, such as a CI runner. keyboard.spec.ts covers the sound controls.
+		if (name === 'audio') {
+			await region(page).press('m');
+			await expectState(page, { muted: true });
+		}
+
 		await region(page).getByRole('button', { name: 'Play', exact: true }).first().click();
 		await expect.poll(async () => (await readState(page)).currentTime).toBeGreaterThan(0.5);
 		await expectState(page, { paused: false });
 
+		// Half of 40 seconds, plus time to resume: WebKit's Linux media backend restarts by
+		// itself, without a play() call, when a pause lands while a seek is completing.
 		await region(page).press('5');
-		await expect.poll(async () => (await readState(page)).currentTime).toBeGreaterThan(20);
+		await expect.poll(async () => (await readState(page)).currentTime).toBeGreaterThan(20.5);
 
 		await region(page).press('k');
 		await expectState(page, { paused: true });
 	});
 }
+
+test('the player keeps the size of a native one in a parent that shrinks to fit', async ({
+	page,
+}) => {
+	await openPlayer(page, '?shrink');
+	await settleWebVitals(page);
+	const box = await page.locator('video-player > *').boundingBox();
+	expect(box).toMatchObject({ width: 300, height: 168.75 });
+});
 
 test('autoplay starts muted', async ({ page }) => {
 	await openPlayer(page, '?case=autoplay');
@@ -47,10 +65,51 @@ test('a video player works after an audio player on the same page', async ({ pag
 	await settleWebVitals(page);
 	await page.getByRole('button', { name: 'Next' }).click();
 	await expect(page.locator('video-player')).toBeVisible();
+	await expect(page.locator('.frame')).toHaveAttribute('data-ready', 'true');
 	await expectState(page, { paused: false, muted: true });
 
 	await region(page).press('k');
 	await expectState(page, { paused: true });
+});
+
+test('a mounted player changes from HLS to a file, then unmounts', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	await openPlayer(page, '?case=change');
+	await settleWebVitals(page);
+	await expect(page.locator('hls-video')).toHaveCount(1);
+
+	await page.getByRole('button', { name: 'Change' }).click();
+	await expect(page.locator('hls-video')).toHaveCount(0);
+	await expect(page.locator('.frame')).toHaveAttribute('data-ready', 'true');
+	await region(page).press('k');
+	await expectState(page, { paused: false });
+	await expect.poll(async () => (await readState(page)).currentTime).toBeGreaterThan(0.5);
+
+	await page.getByRole('button', { name: 'Remove' }).click();
+	await expect(page.locator('video-player')).toHaveCount(0);
+	await expect(page.locator('.frame')).toHaveAttribute('data-ready', 'false');
+	expect(errors).toEqual([]);
+});
+
+test('a key reaches only the focused one of two players', async ({ page }) => {
+	await page.goto('/?case=pair');
+	const pausedStates = () =>
+		page
+			.locator('video-player')
+			.evaluateAll((players) =>
+				players.map(
+					(player) =>
+						(player as HTMLElement & { store?: { state: { paused: boolean } } }).store?.state
+							.paused,
+				),
+			);
+	await expect(page.locator('media-container')).toHaveCount(2);
+	await expect.poll(pausedStates).toEqual([true, true]);
+	await settleWebVitals(page);
+
+	await page.locator('.second media-container').press('k');
+	await expect.poll(pausedStates).toEqual([true, false]);
 });
 
 test('a missing source shows an error dialog', async ({ page }) => {

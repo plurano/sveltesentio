@@ -43,8 +43,33 @@ export function region(page: Page): Locator {
 	return page.locator('media-container');
 }
 
+/**
+ * Keep WebKit's Linux media backend from losing the duration.
+ *
+ * Playwright's WebKit plays media through GStreamer. Reading `seekable` there before the
+ * metadata has arrived leaves `duration` at 0 for good; a bare `<video>` without any player
+ * code does the same. Video.js reads it while it attaches. The HTML standard defines the
+ * value as empty at that point, so answer with an empty range and skip the backend.
+ */
+async function guardEarlySeekable(page: Page): Promise<void> {
+	if (page.context().browser()?.browserType().name() !== 'webkit') return;
+	await page.addInitScript(() => {
+		const media = HTMLMediaElement.prototype;
+		const native = Object.getOwnPropertyDescriptor(media, 'seekable');
+		if (!native?.get) throw new Error('HTMLMediaElement.seekable is missing');
+		Object.defineProperty(media, 'seekable', {
+			...native,
+			get(this: HTMLMediaElement): TimeRanges {
+				const known = this.readyState >= HTMLMediaElement.HAVE_METADATA;
+				return known ? (native.get?.call(this) as TimeRanges) : this.played;
+			},
+		});
+	});
+}
+
 /** Open a harness case and wait until its media is loaded. */
 export async function openPlayer(page: Page, query = ''): Promise<void> {
+	await guardEarlySeekable(page);
 	await page.goto(`/${query}`);
 	await expect(page.locator('.frame')).toHaveAttribute('data-ready', 'true');
 	// Decoding the first frame took WebKit up to 3 seconds on a loaded machine.

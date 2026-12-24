@@ -33,6 +33,19 @@ describe('resolvePlayerElements', () => {
 		expect(mediaTag('https://stream.mux.com/abc.m3u8')).toBe('hls-video');
 	});
 
+	it.each([
+		'https://customer-abc123.cloudflarestream.com/id/downloads/default.mp4',
+		'https://media.videodelivery.net/promo.webm?download=1',
+		'https://stream.mux.com/abc/highest.mp4',
+	])('plays the file %s on a host that has its own adapter', (src) => {
+		expect(mediaTag(src)).toBe('video');
+	});
+
+	it('lets the MIME type decide over the host and the extension', () => {
+		expect(mediaTag('https://videodelivery.net/id', { type: 'video/mp4' })).toBe('video');
+		expect(mediaTag('/clip.mp4', { type: 'application/x-mpegurl' })).toBe('hls-video');
+	});
+
 	it('uses the MIME type when the URL has no telling extension', () => {
 		expect(mediaTag('/play/42', { type: 'application/vnd.apple.mpegurl' })).toBe('hls-video');
 	});
@@ -42,16 +55,17 @@ describe('resolvePlayerElements', () => {
 		expect(mediaTag('')).toBe('video');
 	});
 
-	it.each(['/manifest.mpd', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'])(
-		'rejects %s with a ProblemError',
-		(src) => {
-			expect(() => mediaTag(src)).toThrow(ProblemError);
-		},
-	);
+	it.each([
+		'/manifest.mpd',
+		'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+		'https://customer-abc123.cloudflarestream.com/id/iframe',
+	])('rejects %s with a ProblemError', (src) => {
+		expect(() => mediaTag(src)).toThrow(ProblemError);
+	});
 
 	it('selects the live preset', () => {
 		expect(
 			resolvePlayerElements({ src: '/live.m3u8', viewType: 'audio', streamType: 'live' }),
-		).toEqual({ player: 'live-audio-player', skin: 'live-audio-skin', media: 'hls-audio' });
+		).toEqual({ player: 'live-audio-player', skin: 'live-audio-compat-skin', media: 'hls-audio' });
 	});
 });

@@ -13,7 +13,7 @@
 | ---------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
 | `./player`                                                 | **landed** | Headless HLS rendition picking, OS media-session metadata, play/pause/quality state machine, bring-your-own-`hls.js` attachment seam | [ADR-0061](../../docs/adr/0061-videojs-10-media-player.md)   |
 | `./image`                                                  | **landed** | Pure `srcset` / `sizes` / responsive-attr builders (template-driven, query-merge fallback)                                           | [ADR-0055](../../docs/adr/0055-media-image-keep-wrapper.md)  |
-| `<Player>` UI (`./player/component` + `./player/controls`) | **landed** | Video.js 10 player + default skin + captions / autoplay / accessible-name contract                                                   | [ADR-0061](../../docs/adr/0061-videojs-10-media-player.md)   |
+| `<Player>` UI (`./player/component` + `./player/controls`) | **landed** | Video.js 10 player + Compat skin + captions / autoplay / accessible-name contract                                                   | [ADR-0061](../../docs/adr/0061-videojs-10-media-player.md)   |
 | `./carousel` (`./carousel/component`)                      | **landed** | embla `<Carousel>` (`embla-carousel-svelte`) + reduced-motion + target-size overrides                                                | [ADR-0012](../../docs/adr/0012-embla-carousel-via-shadcn.md) |
 
 ## `./player` headless design (issues #67 / #68)

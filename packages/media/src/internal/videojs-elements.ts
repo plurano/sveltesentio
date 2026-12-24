@@ -4,13 +4,17 @@
  *
  * Registration is a side effect, so nothing here imports a registering module at
  * the top level: each entry is a dynamic import the component starts after mount.
- * A page therefore downloads only the preset and engine its source needs, and
- * importing the package stays free of side effects on the server.
+ * A page therefore downloads only the preset and engine its source needs. The
+ * static import below is for two pure functions, and bundlers drop the rest of that
+ * module. Unbundled in development it also defines the i18n elements, which every
+ * player registers anyway; on the server it defines nothing.
  *
  * @see ADR-0061 (Video.js 10)
  */
 import { ProblemError } from '@sveltesentio/core/problem';
-import { resolveAdapterType } from '@videojs/html';
+import { resolveAdapterType, resolveMimeType } from '@videojs/html';
+
+type AdapterType = NonNullable<ReturnType<typeof resolveAdapterType>>;
 
 /** Which preset renders the player. */
 export type PlayerViewType = 'video' | 'audio';
@@ -36,25 +40,33 @@ export interface PlayerSource {
 
 const REGISTER: Readonly<Record<string, () => Promise<unknown>>> = {
 	'video-player': () => import('@videojs/html/video/player'),
-	'video-skin': () => import('@videojs/html/video/skin'),
+	'video-compat-skin': () => import('@videojs/html/video/compat-skin'),
 	'live-video-player': () => import('@videojs/html/live-video/player'),
-	'live-video-skin': () => import('@videojs/html/live-video/skin'),
+	'live-video-compat-skin': () => import('@videojs/html/live-video/compat-skin'),
 	'audio-player': () => import('@videojs/html/audio/player'),
-	'audio-skin': () => import('@videojs/html/audio/skin'),
+	'audio-compat-skin': () => import('@videojs/html/audio/compat-skin'),
 	'live-audio-player': () => import('@videojs/html/live-audio/player'),
-	'live-audio-skin': () => import('@videojs/html/live-audio/skin'),
+	'live-audio-compat-skin': () => import('@videojs/html/live-audio/compat-skin'),
 	'hls-video': () => import('@videojs/html/media/hls-video'),
 	'hls-audio': () => import('@videojs/html/media/hls-audio'),
 };
 
-/** Whether the URL path names an HLS playlist, for hosts with their own adapter type. */
-function isPlaylist(src: string): boolean {
-	return /\.m3u8(?:[?#]|$)/i.test(src);
+/**
+ * The adapter for a source. Upstream matches the host before the format, so a plain
+ * MP4 on a streaming service's domain counts as that service. The format goes first
+ * here: `type`, then the file extension, then the host.
+ */
+function resolveAdapter(src: string, type: string | undefined): AdapterType | null {
+	return (
+		resolveAdapterType('/', type) ??
+		resolveAdapterType('/', resolveMimeType(src) ?? undefined) ??
+		resolveAdapterType(src)
+	);
 }
 
 function resolveMediaTag({ src, type, viewType, hlsElement }: PlayerSource): string {
-	const adapter = resolveAdapterType(src, type);
-	if (adapter === 'hls' || isPlaylist(src)) return hlsElement ?? `hls-${viewType}`;
+	const adapter = resolveAdapter(src, type);
+	if (adapter === 'hls') return hlsElement ?? `hls-${viewType}`;
 	// `null` is a URL without a known extension: the browser sniffs it, as it
 	// always did for a plain media element.
 	if (adapter === 'video' || adapter === 'audio' || adapter === null) return viewType;
@@ -71,7 +83,7 @@ export function resolvePlayerElements(source: PlayerSource): PlayerElements {
 	const preset = source.streamType === 'live' ? `live-${source.viewType}` : source.viewType;
 	return {
 		player: `${preset}-player`,
-		skin: `${preset}-skin`,
+		skin: `${preset}-compat-skin`,
 		media: resolveMediaTag(source),
 	};
 }

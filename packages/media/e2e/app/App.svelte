@@ -16,6 +16,8 @@
 		audio: { src: '/media/clip.webm', viewType: 'audio' },
 		autoplay: { src: '/media/clip.webm', tracks, autoplay: true },
 		sequence: { src: '/media/clip.webm', tracks, autoplay: true },
+		change: { src: '/media/hls/index.m3u8', tracks },
+		pair: { src: '/media/clip.webm', tracks },
 		missing: { src: '/media/missing.webm', tracks: [] },
 	} as const;
 
@@ -27,18 +29,28 @@
 	// `sequence` shows an audio player first, so the skin and media tags are defined
 	// before the video player's own tag.
 	let sequence = $state(name === 'sequence');
+	// `change` swaps the HLS source for a file, and so the media element, in a mounted player.
+	let changed = $state(false);
+	let mounted = $state(true);
 	let player = $state<HTMLElement>();
 </script>
 
 <main>
 	<h1>Sample player</h1>
-	<div class="frame" data-ready={player !== undefined}>
+	<div class={['frame', { shrink: query.has('shrink') }]} data-ready={player !== undefined}>
 		{#if sequence}
 			<Player title="Test tone" src="/media/clip.webm" viewType="audio" bind:player />
-		{:else}
-			<Player title="Test pattern" bind:player {...props} />
+		{:else if mounted}
+			<Player title="Test pattern" bind:player {...changed ? cases.file : props} />
 		{/if}
 	</div>
+	{#if name === 'pair'}
+		<div class="frame second"><Player title="Second player" {...props} /></div>
+	{/if}
+	{#if name === 'change'}
+		<button type="button" onclick={() => (changed = true)}>Change</button>
+		<button type="button" onclick={() => (mounted = false)}>Remove</button>
+	{/if}
 	{#if sequence}
 		<button type="button" onclick={() => (sequence = false)}>Next</button>
 	{/if}
@@ -48,5 +60,10 @@
 <style>
 	.frame {
 		max-width: 640px;
+	}
+
+	/* A parent that takes its width from the player. */
+	.shrink {
+		display: inline-block;
 	}
 </style>

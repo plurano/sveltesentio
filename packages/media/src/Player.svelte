@@ -2,7 +2,7 @@
 @component
 Player — an accessible video/audio player on Video.js 10 (`@videojs/html`, an
 optional peer that this component requires). It renders the Video.js player,
-default skin and media elements, picks the HLS engine from `src`, and adds the
+Compat skin and media elements, picks the HLS engine from `src`, and adds the
 framework's invariants on top.
 
 Invariants (ADR-0061 / AGENTS.md):
@@ -157,16 +157,25 @@ the Video.js element, whose `store` holds state and actions, once it is usable.
 </div>
 
 <style>
-	.ssentio-player__skin {
-		--media-scale-unit: var(--ssentio-player-scale-unit, 1rem);
+	/* A flex item may shrink below the 300px. */
+	.ssentio-player {
+		min-width: 0;
+	}
 
+	.ssentio-player__skin {
+		/* Below 1.2rem the time slider is no longer a 24px target (WCAG 2.5.8). */
+		--media-scale-unit: var(--ssentio-player-scale-unit, 1.25rem);
+
+		/* Like a native player: 300px in a shrink-to-fit parent, the full width elsewhere. */
 		display: block;
-		width: 100%;
+		width: 300px;
+		min-width: 100%;
+		max-width: 100%;
 	}
 
 	/* The height of the audio skin, reserved while its modules load. */
 	.ssentio-player[data-view-type='audio'] .ssentio-player__skin {
-		min-height: calc(2.75 * var(--media-scale-unit));
+		min-height: calc(4.5 * var(--media-scale-unit));
 	}
 
 	.ssentio-player[data-view-type='video'] .ssentio-player__skin {

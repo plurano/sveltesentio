@@ -1,7 +1,6 @@
 {
 	"dependencies": {
-		"@sveltesentio/core": "workspace:*",
-		"esm-env": "^1.2.2"
+		"@sveltesentio/core": "workspace:*"
 	},
 	"description": "Video, audio and live <Player> on Video.js 10, responsive blur-up <Image>, and a preset-aware embla <Carousel> — Svelte 5",
 	"devDependencies": {
