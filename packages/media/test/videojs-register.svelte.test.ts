@@ -37,6 +37,14 @@ function mountedPlayer(): { player: HTMLElement; reconnected: () => boolean } {
 	return { player, reconnected: () => insert.mock.calls.length > 0 };
 }
 
+/** Defines a skin's shared tags, so that a test does not depend on the ones before it. */
+async function defineSharedSkinTags(): Promise<void> {
+	await registerPlayerElements(
+		resolvePlayerElements({ src: '/a.mp3', viewType: 'audio', streamType: 'on-demand' }),
+		mountedPlayer().player,
+	);
+}
+
 describe('registerPlayerElements', () => {
 	// First: the order shows only while none of the tags are defined.
 	it('defines the player before the skin, even when the skin loads faster', async () => {
@@ -57,6 +65,7 @@ describe('registerPlayerElements', () => {
 	});
 
 	it('reconnects a skin that was defined before this player, once', async () => {
+		await defineSharedSkinTags();
 		const elements = resolvePlayerElements({
 			src: '/a.mp4',
 			viewType: 'video',
@@ -74,6 +83,7 @@ describe('registerPlayerElements', () => {
 	});
 
 	it('still reconnects when the source changes while the skin loads', async () => {
+		await defineSharedSkinTags();
 		const { container, rerender } = render(Player, {
 			src: '/a.mp4',
 			title: 'Live',

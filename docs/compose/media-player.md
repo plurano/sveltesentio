@@ -230,8 +230,22 @@ Call it from an effect: `$effect(() => (player ? rememberVolume(player.store) : 
 
 Captions and quality follow the same pattern:
 
-- **Captions**: save the language of the showing track, or `off`. Restore with `selectSubtitlesTrack`, and leave `default` off your tracks.
-- **Quality**: save `auto` or the resolution, never the rendition id, which differs per stream. Restore with `selectVideoRendition`.
+- **Captions**: save the language of the showing track, or `off`. Leave `default` off your tracks. To restore, wait for the tracks, then look up the id: `selectSubtitlesTrack` takes a track id, or `null` for off, and ignores an unknown id.
+- **Quality**: save `auto` or the resolution, never the rendition id, which differs per stream. Look up the rendition with that resolution in `videoRenditionList` and pass its id, or `auto`, to `selectVideoRendition`.
+
+```ts
+import { selectTextTrack, type VideoPlayerStore } from '@videojs/html';
+
+/** Show the captions in this language. False while no such track has arrived. */
+export function showCaptions(store: VideoPlayerStore, language: string): boolean {
+  const text = selectTextTrack(store.state);
+  const track = text?.textTrackList.find(
+    ({ kind, language: tag }) => (kind === 'captions' || kind === 'subtitles') && tag === language,
+  );
+  if (track) text?.selectSubtitlesTrack(track.id);
+  return track !== undefined;
+}
+```
 
 ## Lock screen metadata
 
