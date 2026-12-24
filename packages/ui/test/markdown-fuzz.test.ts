@@ -3,7 +3,7 @@
  * HTML goes in, the output holds only allowlisted tags, attributes and URIs.
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import {

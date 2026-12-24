@@ -3,7 +3,7 @@
  * throws, and every accepted document round-trips through ProblemError.
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ProblemError, parseProblem, problemFromDocument } from '../src/problem.js';
 
