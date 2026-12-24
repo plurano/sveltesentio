@@ -316,7 +316,7 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
 </script>
 
 <video-player bind:this={player} content-title={asset.title}>
-  <video-compat-skin>
+  <video-compat-skin style="--media-scale-unit: 1.25rem">
     <hls-video
       bind:this={video}
       playsinline
@@ -330,6 +330,9 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
 </video-player>
 ```
 
+- `--media-scale-unit: 1.25rem` enlarges the controls, as `<Player>` does. At
+  the default size the time slider is 20 px high, below the 24 px target size
+  of WCAG 2.2, criterion 2.5.8.
 - Captions stay your job here: add the tracks from
   [the captions section](#captions--multi-language-webvtt-tracks) inside
   `<hls-video>`.
