@@ -508,6 +508,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The head itself, because the result is evidence for that commit. The default is the
+          # merge commit GitHub builds, which the other jobs test.
+          ref: ${{ github.event.pull_request.head.sha }}
           # The audit reads the commit history.
           fetch-depth: 0
           persist-credentials: false

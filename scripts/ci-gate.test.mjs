@@ -203,9 +203,10 @@ describe('ci.yml matches the lists', () => {
 		assert.match(gate, /run: node scripts\/ci-gate\.mjs\n/);
 	});
 
-	it('the verify-all job runs the whole target on every pull request', () => {
+	it('the verify-all job runs the whole target on the head of every pull request', () => {
 		const job = jobBlock('verify-all');
 		assert.match(job, /\n {8}run: make verify-all\n/);
+		assert.match(job, /\n {10}ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}\n/);
 		assert.equal(jobIf('verify-all'), "github.event_name == 'pull_request'");
 		assert.doesNotMatch(job, /\n {4}needs:|\n {6,}(?:- )?if:|continue-on-error:/);
 	});
