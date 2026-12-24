@@ -16,16 +16,16 @@ vi.mock('@videojs/html/audio/player', async (importOriginal) => {
 	return importOriginal();
 });
 
-// The live skin arrives when a test says so.
+// The live skin arrives when a test says so, if that test set `held` first.
 const liveSkin = vi.hoisted(() => {
 	let resolve = (): void => {};
 	const promise = new Promise<void>((done) => {
 		resolve = done;
 	});
-	return { promise, resolve };
+	return { held: false, promise, resolve };
 });
 vi.mock('@videojs/html/live-video/compat-skin', async (importOriginal) => {
-	await liveSkin.promise;
+	if (liveSkin.held) await liveSkin.promise;
 	return importOriginal();
 });
 
@@ -83,6 +83,7 @@ describe('registerPlayerElements', () => {
 	});
 
 	it('still reconnects when the source changes while the skin loads', async () => {
+		liveSkin.held = true;
 		await defineSharedSkinTags();
 		const { container, rerender } = render(Player, {
 			src: '/a.mp4',

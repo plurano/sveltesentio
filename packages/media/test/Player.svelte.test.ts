@@ -132,7 +132,7 @@ describe('Player', () => {
 		).toBeInTheDocument();
 	});
 
-	it('passes title and poster to the player element', () => {
+	it('passes title and poster to the player element', async () => {
 		const { container } = render(Player, {
 			src: '/clip.mp4',
 			title: 'Demo reel',
@@ -140,6 +140,7 @@ describe('Player', () => {
 			poster: '/poster.jpg',
 		});
 		const player = container.querySelector('video-player');
+		await customElements.whenDefined('video-player');
 		expect(player).toHaveProperty('contentTitle', 'Demo reel');
 		expect(player).toHaveProperty('poster', '/poster.jpg');
 		// The native element shows it until the skin is there.

@@ -243,7 +243,7 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
 <script lang="ts">
   // The player registers before its skin; otherwise keyboard shortcuts do not work.
   import '@videojs/html/video/player';
-  import '@videojs/html/video/skin';
+  import '@videojs/html/video/compat-skin';
   import '@videojs/html/media/hls-video';
   import type { HlsVideoElement } from '@videojs/html/media/hls-video';
   import type { VideoPlayerElement } from '@videojs/html/video';
@@ -316,7 +316,7 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
 </script>
 
 <video-player bind:this={player} content-title={asset.title}>
-  <video-skin>
+  <video-compat-skin>
     <hls-video
       bind:this={video}
       playsinline
@@ -326,7 +326,7 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
       onplaying={() => emitQoe('rebuffer_end')}
       onerror={() => emitQoe('error', { message: video?.error?.message ?? 'unknown' })}
     ></hls-video>
-  </video-skin>
+  </video-compat-skin>
 </video-player>
 ```
 

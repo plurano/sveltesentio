@@ -20,6 +20,8 @@ Upgrading from a version with other controls? Follow the
 pnpm add @sveltesentio/media
 # for <Player>:
 pnpm add @videojs/html
+# for createHlsAttachment with your own hls.js:
+pnpm add hls.js
 # for <Carousel>:
 pnpm add embla-carousel-svelte
 ```
