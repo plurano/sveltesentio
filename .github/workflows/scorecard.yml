@@ -51,8 +51,9 @@ jobs:
     name: Scorecard threshold
     needs: analysis
     if: ${{ !cancelled() }}
-    # Retries can stretch a run over the next merge; two runs must not
-    # change the shared issue at the same time.
+    # Retries can stretch a run over the next merge. One job at a time, and
+    # COMMIT and BRANCH in the issue step, keep an older run from changing the
+    # shared issue after a newer one.
     concurrency:
       group: scorecard-threshold
       cancel-in-progress: false
@@ -83,6 +84,8 @@ jobs:
           LABEL_COLOR: d93f0b
           LABEL_DESCRIPTION: The OpenSSF Scorecard score on main is below the threshold in scorecard.yml
           STATUS: ${{ job.status }}
+          COMMIT: ${{ github.sha }}
+          BRANCH: main
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           FAIL_BODY: 'The threshold job in scorecard.yml failed in $RUN: the published score is below 7, or no published result matches the commit. The next passing run closes this issue.'
           REPEAT_COMMENT: 'Still below the threshold, or no result for this commit: $RUN'

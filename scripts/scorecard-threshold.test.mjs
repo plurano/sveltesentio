@@ -2,7 +2,7 @@
 // issue step of scorecard.yml against a stub `gh` that records its calls.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -180,15 +180,15 @@ after(() => {
 /**
  * Runs scripts/workflow-issue.sh with a stub `gh` on PATH and scorecard env.
  * `open` is the issue number the stub's `issue list` prints, or '' for none.
- * Returns the recorded calls after label creation and issue list.
+ * `head` is what the stub answers for the head of main; null makes the read fail.
  */
-function runIssueStep(status, open) {
+function runIssueScript(status, open, head = SHA, extra = {}) {
 	const dir = mkdtempSync(join(tmpdir(), 'scorecard-issue-'));
 	dirs.push(dir);
 	const log = join(dir, 'calls');
 	writeFileSync(
 		join(dir, 'gh'),
-		`#!/bin/bash\nprintf '%s\\n' "$*" >> "${log}"\nif [[ "$1 $2" == "issue list" ]]; then printf '%s' "${open}"; fi\n`,
+		`#!/bin/bash\nprintf '%s\\n' "$*" >> "${log}"\nif [[ "$1 $2" == "issue list" ]]; then printf '%s' "${open}"; fi\nif [[ "$1" == api ]]; then ${head === null ? 'exit 1' : `printf '%s' '${head}'`}; fi\n`,
 	);
 	chmodSync(join(dir, 'gh'), 0o755);
 	const result = spawnSync('bash', [issueScript], {
@@ -203,16 +203,28 @@ function runIssueStep(status, open) {
 			LABEL_DESCRIPTION:
 				'The OpenSSF Scorecard score on main is below the threshold in scorecard.yml',
 			STATUS: status,
+			COMMIT: SHA,
+			BRANCH: 'main',
 			RUN: 'https://example.invalid/run/1',
 			FAIL_BODY:
 				'The threshold job in scorecard.yml failed in $RUN: the published score is below 7, or no published result matches the commit. The next passing run closes this issue.',
 			REPEAT_COMMENT: 'Still below the threshold, or no result for this commit: $RUN',
 			PASS_COMMENT: 'Score back at or above the threshold: $RUN',
+			...extra,
 		},
 	});
-	assert.equal(result.status, 0, result.stderr);
-	return readFileSync(log, 'utf8').trim().split('\n').slice(2);
+	const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
+	return { ...result, calls };
 }
+
+/** The calls of a passing step after head read, label creation and issue list. */
+function runIssueStep(status, open) {
+	const { status: code, stderr, calls } = runIssueScript(status, open);
+	assert.equal(code, 0, stderr);
+	return calls.slice(3);
+}
+
+const READ_HEAD = 'api repos/o/r/git/ref/heads/main --jq .object.sha';
 
 describe('scorecard.yml issue step', () => {
 	it('opens one issue on a failure with none open', () => {
@@ -238,6 +250,37 @@ describe('scorecard.yml issue step', () => {
 
 	it('does nothing more on a pass with no issue open', () => {
 		assert.deepEqual(runIssueStep('success', ''), []);
+	});
+
+	it('changes no issue when the commit is no longer the head of main', () => {
+		for (const [status, open] of [
+			['failure', ''],
+			['failure', '41'],
+			['success', '41'],
+		]) {
+			const result = runIssueScript(status, open, OLD);
+			assert.equal(result.status, 0, result.stderr);
+			assert.deepEqual(result.calls, [READ_HEAD]);
+			assert.match(result.stdout, /is not the head of main .*the issue was not changed/);
+		}
+	});
+
+	it('fails by name and changes no issue when the head of main cannot be read', () => {
+		for (const head of [null, '', 'null']) {
+			const result = runIssueScript('success', '41', head);
+			assert.equal(result.status, 1);
+			assert.deepEqual(result.calls, [READ_HEAD]);
+			assert.match(result.stderr, /cannot read the head of main, the issue was not changed/);
+		}
+	});
+
+	it('fails without a call when only one of COMMIT and BRANCH is set', () => {
+		for (const name of ['COMMIT', 'BRANCH']) {
+			const result = runIssueScript('success', '41', SHA, { [name]: '' });
+			assert.notEqual(result.status, 0);
+			assert.deepEqual(result.calls, []);
+			assert.match(result.stderr, new RegExp(`${name} is required`));
+		}
 	});
 });
 
@@ -326,5 +369,12 @@ describe('scorecard.yml threshold job', () => {
 			group: 'scorecard-threshold',
 			'cancel-in-progress': false,
 		});
+	});
+
+	it('tells the issue step its commit and main, so that an older run changes nothing', () => {
+		const { threshold } = parse(readFileSync(file, 'utf8')).jobs;
+		const step = threshold.steps.find(({ run: command }) => command?.includes('workflow-issue.sh'));
+		assert.equal(step.env.COMMIT, '${{ github.sha }}');
+		assert.equal(step.env.BRANCH, 'main');
 	});
 });
