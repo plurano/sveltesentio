@@ -149,10 +149,10 @@ describe('Renovate Configuration (renovate.json)', () => {
 		}).not.toThrow();
 	});
 
-	it('has vulnerabilityAlerts enabled with immediate schedule and no minimumReleaseAge cooldown', () => {
+	it('keeps vulnerabilityAlerts free of an enabled override, with immediate schedule and no minimumReleaseAge cooldown', () => {
 		const config = JSON.parse(readFileSync(renovatePath, 'utf8')) as RenovateConfig;
 		expect(config.vulnerabilityAlerts).toBeDefined();
-		expect(config.vulnerabilityAlerts?.enabled).toBe(true);
+		expect(config.vulnerabilityAlerts?.enabled).toBeUndefined();
 		expect(config.vulnerabilityAlerts?.minimumReleaseAge).toBeNull();
 		expect(config.vulnerabilityAlerts?.schedule).toEqual(['at any time']);
 	});
