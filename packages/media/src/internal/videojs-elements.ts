@@ -80,12 +80,20 @@ export function resolvePlayerElements(source: PlayerSource): PlayerElements {
  * Register the elements plus the i18n provider. Safe to call repeatedly: modules
  * load once and Video.js skips tags that are already defined.
  *
- * The player goes first. `<media-container>` in the skin asks its player for a
- * registration once, when it is defined; without a player to answer, the skin
- * renders and its buttons work, but no keyboard shortcut ever does.
+ * The skin's `<media-container>` and the media element ask for their player once,
+ * when they connect. Without an answer the controls render, but keyboard shortcuts
+ * or playback state never work. So the player goes first here.
+ *
+ * Resolves to `true` when those tags were already defined and may have asked too
+ * early: an app that imports its own media element, or a page that showed another
+ * preset before. The caller then needs {@link reconnect}.
  */
-export async function registerPlayerElements(elements: PlayerElements): Promise<void> {
+export async function registerPlayerElements(elements: PlayerElements): Promise<boolean> {
+	const playerWasMissing = customElements.get(elements.player) === undefined;
 	await Promise.all([import('@videojs/html/i18n'), REGISTER[elements.player]?.()]);
+	const askedTooEarly =
+		playerWasMissing &&
+		['media-container', elements.media].some((tag) => customElements.get(tag) !== undefined);
 	await Promise.all([REGISTER[elements.skin]?.(), REGISTER[elements.media]?.()]);
 	if (elements.media.includes('-') && !customElements.get(elements.media)) {
 		throw new ProblemError({
@@ -93,6 +101,30 @@ export async function registerPlayerElements(elements: PlayerElements): Promise<
 			title: 'Media element not registered',
 			detail: `<Player hlsElement="${elements.media}"> needs the app to import the module that defines this element.`,
 			type: 'https://sveltesentio.dev/problems/media/element-not-registered',
+		});
+	}
+	return askedTooEarly;
+}
+
+/**
+ * Connect the skin inside `player` again, so that it and the media element ask for
+ * the player a second time. `moveBefore` keeps a running media element playing;
+ * where the browser lacks it, playback is resumed.
+ */
+export function reconnect(player: HTMLElement): void {
+	const skin = player.firstElementChild;
+	if (skin === null) return;
+	const next = skin.nextSibling;
+	if ('moveBefore' in player) {
+		player.moveBefore(skin, next);
+		return;
+	}
+	const media = skin.querySelector<HTMLMediaElement>('video, audio');
+	const wasPlaying = media !== null && !media.paused;
+	(player as HTMLElement).insertBefore(skin, next);
+	if (wasPlaying) {
+		media.play().catch((error: unknown) => {
+			console.warn('[media/player] playback did not resume:', error);
 		});
 	}
 }

@@ -31,7 +31,7 @@ Engine logic factored **out** of any UI shell -> downstream already on raw `hls.
 
 - **Peer `@videojs/html` `>=10.10.0 <11`**, optional at package level, required by `<Player>`. App with other lib registering `media-*` element names on same page -> collision.
 - **Tag choice** = `src/internal/videojs-elements.ts`: `src` / `type` -> preset + skin + media tag. DASH, embeds -> `ProblemError` `media/unsupported-source`.
-- **Registration order: player, then skin + media.** `<media-container>` asks for its player once, at definition. Skin first -> buttons work, no hotkey does. Guard: order test in `test/videojs-register.svelte.test.ts`.
+- **Registration order: player, then skin + media.** `<media-container>` + media element ask for player once, at connect. Skin first -> no hotkey works; media first -> store empty. Tags already defined (app imports `hlsElement` module, audio player shown before video player) -> `reconnect()` moves skin in place. Guards: `test/videojs-register.svelte.test.ts`, e2e cases `hlsjs` + `sequence`.
 - **Registration = side effect** -> dynamic imports after mount only. Never import `@videojs/html/<preset>/*` at module top level.
 - **HLS engine built in** (`hls-video`, `hls-audio`): fMP4 only; H.264 / HEVC only. MPEG-TS, AES-128 -> app imports `@videojs/html/media/hlsjs-video`, passes `hlsElement="hlsjs-video"`.
 - **Skin owns controls, hotkeys, menus, i18n, error dialog.** Never reimplement. New wish -> check skin feature / CSS variable first.

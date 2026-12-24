@@ -251,7 +251,7 @@ navigator.mediaSession.metadata = new MediaMetadata(
 
 ## Loading
 
-Video.js modules load after mount, and only those the source needs. On pages with many players, mount each `<Player>` when it scrolls into view. Do not cache whole videos in a service worker; cache posters and captions, and leave segments to the CDN.
+Video.js modules load after mount, and only those the source needs. Set `poster` for video: it paints before those modules arrive, and without it the largest paint waits for the first video frame. On pages with many players, mount each `<Player>` when it scrolls into view. Do not cache whole videos in a service worker; cache posters and captions, and leave segments to the CDN.
 
 ## Testing
 

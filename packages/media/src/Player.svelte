@@ -23,6 +23,7 @@ the Video.js element, whose `store` holds state and actions, once it is usable.
 	import type { VideoPlayerElement } from '@videojs/html/video';
 	import { assertCaptionsContract, type MediaTrack } from './player-controls.js';
 	import {
+		reconnect,
 		registerPlayerElements,
 		resolvePlayerElements,
 		type PlayerStreamType,
@@ -101,6 +102,8 @@ the Video.js element, whose `store` holds state and actions, once it is usable.
 	});
 	const mediaAttributes = $derived({
 		src,
+		// Also here, so the poster paints before the Video.js modules arrive.
+		poster: isVideo ? poster : undefined,
 		crossorigin,
 		preload: 'metadata',
 		autoplay: autoplay || undefined,
@@ -113,8 +116,9 @@ the Video.js element, whose `store` holds state and actions, once it is usable.
 		const element = host;
 		let current = true;
 		registerPlayerElements({ player: playerTag, skin: skinTag, media: mediaTag }).then(
-			() => {
+			(askedTooEarly) => {
 				if (!current) return;
+				if (askedTooEarly && element) reconnect(element);
 				ready = true;
 				player = element as PlayerElement | undefined;
 			},

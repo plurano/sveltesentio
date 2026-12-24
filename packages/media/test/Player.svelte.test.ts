@@ -131,6 +131,8 @@ describe('Player', () => {
 		const player = container.querySelector('video-player');
 		expect(player).toHaveProperty('contentTitle', 'Demo reel');
 		expect(player).toHaveProperty('poster', '/poster.jpg');
+		// The native element shows it until the skin is there.
+		expect(player?.querySelector('video')?.getAttribute('poster')).toBe('/poster.jpg');
 	});
 
 	it('forces muted when autoplay is enabled', () => {

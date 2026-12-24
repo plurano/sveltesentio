@@ -47,5 +47,8 @@ export function region(page: Page): Locator {
 export async function openPlayer(page: Page, query = ''): Promise<void> {
 	await page.goto(`/${query}`);
 	await expect(page.locator('.frame')).toHaveAttribute('data-ready', 'true');
-	await expect.poll(async () => (await readState(page)).duration).toBeGreaterThan(39);
+	// Decoding the first frame took WebKit up to 3 seconds on a loaded machine.
+	await expect
+		.poll(async () => (await readState(page)).duration, { timeout: 15_000 })
+		.toBeGreaterThan(39);
 }

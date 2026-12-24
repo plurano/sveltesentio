@@ -42,6 +42,17 @@ test('autoplay starts muted', async ({ page }) => {
 	await expectState(page, { paused: false, muted: true });
 });
 
+test('a video player works after an audio player on the same page', async ({ page }) => {
+	await openPlayer(page, '?case=sequence');
+	await settleWebVitals(page);
+	await page.getByRole('button', { name: 'Next' }).click();
+	await expect(page.locator('video-player')).toBeVisible();
+	await expectState(page, { paused: false, muted: true });
+
+	await region(page).press('k');
+	await expectState(page, { paused: true });
+});
+
 test('a missing source shows an error dialog', async ({ page }) => {
 	await page.goto('/?case=missing');
 	await settleWebVitals(page);
