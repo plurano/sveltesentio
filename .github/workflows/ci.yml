@@ -492,6 +492,40 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/check-template-labels.mjs
 
+  # The other jobs run most of these checks one by one and in parallel. This one runs the
+  # target a contributor runs, so a check that only the Makefile names cannot be missed,
+  # and a reviewer finds one result for it (.coderabbit.yaml points here).
+  verify-all:
+    name: Repository gate (make verify-all)
+    # Runs on every pull request, documentation changes included: a skipped run is no evidence
+    # for the head. main takes changes only through pull requests, so a push does not repeat it.
+    if: github.event_name == 'pull_request'
+    # Linux only (HISS-21, #328): portability.yml runs lint, type check and tests on Linux, macOS and Windows.
+    runs-on: ubuntu-26.04
+    # Covers WORST_CASE_MS of scripts/check-renovate-config.mjs (1040 s) and
+    # scripts/check-workflows.mjs (940 s) plus 12 minutes for the other steps.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The audit reads the commit history.
+          fetch-depth: 0
+          persist-credentials: false
+      - *setup_node
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: ./.github/actions/pnpm-install
+      # The launcher reads PRAETOR_REF above, installs that engine once and prints its path.
+      # The state folder is private and not in git, so a fresh checkout has none.
+      - name: Install the pinned engine and create the state folder
+        run: |
+          engine="$(sh .config/lefthook/engine.sh --print-path)"
+          "$engine" state init -if-absent .
+      - name: Run the repository gate
+        run: make verify-all
+
   ci-gate:
     name: CI Gate
     if: always()
@@ -514,6 +548,7 @@ jobs:
         workflow-lint,
         docs-drift,
         template-labels,
+        verify-all,
       ]
     # Linux only (HISS-21, #328): aggregates the results of the other jobs.
     runs-on: ubuntu-26.04
