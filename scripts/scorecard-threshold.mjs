@@ -8,7 +8,9 @@
 // The result must belong to COMMIT, the commit the analysis job scored: an
 // older result says nothing about main as it is now. The API can lag behind
 // the publish step for a moment, so a result for another commit is fetched
-// again, a bounded number of times.
+// again, a bounded number of times. The API answers 404 while it holds no
+// result for the commit, and its CDN keeps that 404 for ten minutes; the
+// attempt number in the address gives every retry its own cache entry.
 //
 // Environment: REPOSITORY (github.com/<owner>/<name>), COMMIT (full sha),
 // THRESHOLD (number, 0..10). scorecard-threshold.test.mjs feeds it planted
@@ -29,7 +31,10 @@ const RETRY_DELAY_MS = 20_000;
  * @returns {{ verdict: 'pass' | 'fail' | 'stale', message: string }}
  */
 export function judge(result, { commit, threshold }) {
-	if (typeof result !== 'object' || result === null) {
+	if (result === null) {
+		return { verdict: 'stale', message: `no result is published for ${commit} yet` };
+	}
+	if (typeof result !== 'object') {
 		return { verdict: 'fail', message: 'the Scorecard API returned no result object' };
 	}
 	const { score, repo } = /** @type {{ score?: unknown, repo?: { commit?: unknown } }} */ (result);
@@ -112,7 +117,8 @@ export async function runThreshold(env, io = {}) {
 	const { repository, commit, threshold } = config;
 	let outcome = { verdict: 'fail', message: 'no attempt made' };
 	for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
-		outcome = judge(await fetchResult(`${API}${repository}`), { commit, threshold });
+		const url = `${API}${repository}?commit=${commit}&attempt=${attempt}`;
+		outcome = judge(await fetchResult(url), { commit, threshold });
 		if (outcome.verdict !== 'stale') break;
 		log(`scorecard-threshold: attempt ${attempt} of ${ATTEMPTS}: ${outcome.message}`);
 		if (attempt < ATTEMPTS) await sleep(delayMs);
@@ -121,8 +127,16 @@ export async function runThreshold(env, io = {}) {
 	return outcome.verdict === 'pass' ? 0 : 1;
 }
 
-async function defaultFetch(url) {
-	const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+/**
+ * Reads one result; null means the API holds none for this address (404).
+ *
+ * @param {string} url
+ * @param {typeof fetch} [fetchFn]
+ * @returns {Promise<unknown>}
+ */
+export async function defaultFetch(url, fetchFn = fetch) {
+	const response = await fetchFn(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+	if (response.status === 404) return null;
 	if (!response.ok) {
 		throw new Error(`GET ${url}: HTTP ${response.status}`);
 	}

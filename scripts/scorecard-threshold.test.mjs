@@ -7,10 +7,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { judge, runThreshold } from './scorecard-threshold.mjs';
+import { defaultFetch, judge, runThreshold } from './scorecard-threshold.mjs';
 
 const SHA = 'c6012c019fcde69fed2f64c05471db47d285879c';
 const OLD = '27bbf93000000000000000000000000000000000';
+const urlOf = (attempt) =>
+	`https://api.scorecard.dev/projects/github.com/o/r?commit=${SHA}&attempt=${attempt}`;
 const published = (score, commit = SHA) => ({ score, repo: { name: 'github.com/o/r', commit } });
 const env = (threshold = '7') => ({
 	REPOSITORY: 'github.com/o/r',
@@ -57,7 +59,14 @@ describe('judge', () => {
 		assert.equal(judge({ score: 8 }, { commit: SHA, threshold: 7 }).verdict, 'fail');
 		assert.equal(judge(published('8'), { commit: SHA, threshold: 7 }).verdict, 'fail');
 		assert.equal(judge(published(Number.NaN), { commit: SHA, threshold: 7 }).verdict, 'fail');
-		assert.equal(judge(null, { commit: SHA, threshold: 7 }).verdict, 'fail');
+		assert.equal(judge(undefined, { commit: SHA, threshold: 7 }).verdict, 'fail');
+	});
+
+	it('is stale, not failed, while no result is published', () => {
+		assert.deepEqual(judge(null, { commit: SHA, threshold: 7 }), {
+			verdict: 'stale',
+			message: `no result is published for ${SHA} yet`,
+		});
 	});
 });
 
@@ -65,7 +74,7 @@ describe('runThreshold', () => {
 	it('exits 0 on the published 7.4 with threshold 7', async () => {
 		const { code, urls } = await run([published(7.4)], '7');
 		assert.equal(code, 0);
-		assert.deepEqual(urls, ['https://api.scorecard.dev/projects/github.com/o/r']);
+		assert.deepEqual(urls, [urlOf(1)]);
 	});
 
 	it('exits 1 on the same result with a planted threshold of 9', async () => {
@@ -78,6 +87,19 @@ describe('runThreshold', () => {
 		const { code, urls } = await run([published(9, OLD), published(9, OLD), published(7.4)], '7');
 		assert.equal(code, 0);
 		assert.equal(urls.length, 3);
+	});
+
+	it('fetches again under a new address while the API answers 404', async () => {
+		const { code, urls } = await run([null, null, published(7.4)], '7');
+		assert.equal(code, 0);
+		assert.deepEqual(urls, [urlOf(1), urlOf(2), urlOf(3)]);
+	});
+
+	it('gives up after six 404 answers and fails', async () => {
+		const { code, urls, lines } = await run([null], '7');
+		assert.equal(code, 1);
+		assert.deepEqual(urls, [1, 2, 3, 4, 5, 6].map(urlOf));
+		assert.match(lines.at(-1) ?? '', /no result is published for c6012c0/);
 	});
 
 	it('gives up after six stale results and fails', async () => {
@@ -101,6 +123,28 @@ describe('runThreshold', () => {
 				log: () => {},
 			});
 			assert.equal(code, 2, JSON.stringify(bad));
+		}
+	});
+});
+
+describe('defaultFetch', () => {
+	const answer = (status, body) => async () => ({
+		ok: status >= 200 && status < 300,
+		status,
+		json: async () => body,
+	});
+
+	it('returns the parsed body on 200', async () => {
+		assert.deepEqual(await defaultFetch(urlOf(1), answer(200, published(8))), published(8));
+	});
+
+	it('returns null on 404', async () => {
+		assert.equal(await defaultFetch(urlOf(1), answer(404)), null);
+	});
+
+	it('throws on every other error status', async () => {
+		for (const status of [403, 410, 500]) {
+			await assert.rejects(defaultFetch(urlOf(1), answer(status)), new RegExp(`HTTP ${status}`));
 		}
 	});
 });
@@ -237,12 +281,12 @@ describe('runThreshold: branches', () => {
 		console.error = (line) => logged.push(String(line));
 		globalThis.fetch = async (url) => {
 			fetched.push(String(url));
-			return { ok: true, json: async () => published(8) };
+			return { ok: true, status: 200, json: async () => published(8) };
 		};
 		try {
 			const code = await runThreshold(env('7'));
 			assert.equal(code, 0);
-			assert.deepEqual(fetched, ['https://api.scorecard.dev/projects/github.com/o/r']);
+			assert.deepEqual(fetched, [urlOf(1)]);
 			const expected = `scorecard-threshold: Scorecard score 8 meets 7 at ${SHA}`;
 			assert.deepEqual(logged, [expected]);
 		} finally {
