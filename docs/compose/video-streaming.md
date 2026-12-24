@@ -324,7 +324,7 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
       onloadeddata={() => emitQoe('first_frame')}
       onwaiting={() => emitQoe('rebuffer_start')}
       onplaying={() => emitQoe('rebuffer_end')}
-      onerror={() => emitQoe('error', { message: video?.error?.message ?? 'unknown' })}
+      onerror={() => emitQoe('error', { message: video?.error?.message || 'unknown' })}
     ></hls-video>
   </video-compat-skin>
 </video-player>
@@ -422,8 +422,10 @@ export const POST = async ({ request, getClientAddress }) => {
   const parsed = QoeEvent.safeParse(body);
   if (!parsed.success) return new Response('invalid', { status: 400 });
 
-  // Sample 10% of non-error events to control storage; always keep errors.
-  if (parsed.data.kind !== 'error' && Math.random() > 0.1) {
+  // Keep 10% of the sessions whole to control storage; always keep errors.
+  // The first 32 bits of a random UUID are random, so they pick the sessions.
+  const { kind, sessionId } = parsed.data;
+  if (kind !== 'error' && parseInt(sessionId.slice(0, 8), 16) >= 0.1 * 2 ** 32) {
     return new Response(null, { status: 204 });
   }
 
@@ -435,7 +437,8 @@ export const POST = async ({ request, getClientAddress }) => {
 QoE metrics surface as Prometheus gauges via
 [observability.md](observability.md): `video_rebuffer_ratio`,
 `video_startup_time_ms_p99`, `video_error_rate_per_session`. Each is
-SLO-eligible — alert when degraded.
+SLO-eligible — alert when degraded. Errors are kept from every session, so
+count the stored `session_start` events ten times in an error rate.
 
 ## Anti-patterns (24)
 
