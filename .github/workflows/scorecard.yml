@@ -51,8 +51,16 @@ jobs:
     name: Scorecard threshold
     needs: analysis
     if: ${{ !cancelled() }}
+    # Two runs of one commit wait for each other, so that they cannot both open
+    # an issue. The group names the commit because GitHub keeps one waiting job
+    # per group: an older run must not replace the waiting run of a newer one.
+    # COMMIT and BRANCH in the issue step skip a commit that main has left.
+    concurrency:
+      group: scorecard-threshold-${{ github.sha }}
+      cancel-in-progress: false
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    # The score check retries for up to 8 minutes; the issue step runs after it.
+    timeout-minutes: 15
     permissions:
       contents: read
       issues: write
@@ -78,6 +86,8 @@ jobs:
           LABEL_COLOR: d93f0b
           LABEL_DESCRIPTION: The OpenSSF Scorecard score on main is below the threshold in scorecard.yml
           STATUS: ${{ job.status }}
+          COMMIT: ${{ github.sha }}
+          BRANCH: main
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           FAIL_BODY: 'The threshold job in scorecard.yml failed in $RUN: the published score is below 7, or no published result matches the commit. The next passing run closes this issue.'
           REPEAT_COMMENT: 'Still below the threshold, or no result for this commit: $RUN'
