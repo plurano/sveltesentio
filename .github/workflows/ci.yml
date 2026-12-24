@@ -386,7 +386,7 @@ jobs:
         # Docker Hub dates its tags, so Renovate can apply the release age; it cannot on ghcr.io.
         run: |
           docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --workdir /repo \
-            docker.io/aquasec/trivy:0.75.0@sha256:af6acf9a6b85dfe389a1941505c0ce9efef52a4719635e1a962f022a3d855daa \
+            docker.io/aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress --skip-version-check .
 
   # Declared by the web-package profile. The ruleset is .semgrep.yml in this
