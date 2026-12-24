@@ -141,7 +141,10 @@ export async function defaultFetch(url, fetchFn = fetch) {
 	if (!response.ok) {
 		throw new Error(`GET ${url}: HTTP ${response.status}`);
 	}
-	return response.json();
+	const body = await response.json();
+	// null is the 404 answer above; a 200 without a result is an API fault.
+	if (body === null) throw new Error(`GET ${url}: HTTP ${response.status} with a null body`);
+	return body;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

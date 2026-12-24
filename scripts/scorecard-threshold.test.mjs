@@ -158,6 +158,10 @@ describe('defaultFetch', () => {
 		assert.equal(await defaultFetch(URL_OF_SHA, answer(404)), null);
 	});
 
+	it('throws on a 200 with a null body, which is not a missing result', async () => {
+		await assert.rejects(defaultFetch(URL_OF_SHA, answer(200, null)), /HTTP 200 with a null body/);
+	});
+
 	it('throws on every other error status', async () => {
 		for (const status of [403, 410, 500]) {
 			await assert.rejects(defaultFetch(URL_OF_SHA, answer(status)), new RegExp(`HTTP ${status}`));
