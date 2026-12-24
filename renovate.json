@@ -157,6 +157,26 @@
 			"matchStrings": [
 				"'(?<depName>docker\\.io/rhysd/actionlint):(?<currentValue>\\d+\\.\\d+\\.\\d+)@(?<currentDigest>sha256:[0-9a-f]{64})'"
 			]
+		},
+		{
+			"customType": "regex",
+			"datasourceTemplate": "github-release-attachments",
+			"depNameTemplate": "gitleaks/gitleaks",
+			"description": "gitleaks in ci.yml: release tag and archive checksum move together; the shared preset moves a version without its checksum, and matches no tag with a leading v",
+			"managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+			"matchStrings": [
+				"GITLEAKS_VERSION: (?<currentValue>v\\d+\\.\\d+\\.\\d+)\\s+GITLEAKS_SHA256: (?<currentDigest>[0-9a-f]{64})\\s"
+			]
+		},
+		{
+			"customType": "regex",
+			"datasourceTemplate": "github-release-attachments",
+			"depNameTemplate": "aquasecurity/trivy",
+			"description": "trivy in ci.yml: release tag and archive checksum move together; the shared preset moves a version without its checksum, and matches no tag with a leading v",
+			"managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+			"matchStrings": [
+				"TRIVY_VERSION: (?<currentValue>v\\d+\\.\\d+\\.\\d+)\\s+TRIVY_SHA256: (?<currentDigest>[0-9a-f]{64})\\s"
+			]
 		}
 	]
 }
