@@ -334,9 +334,12 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
   the default size the time slider is 20 px high, below the 24 px target size
   of WCAG 2.2, criterion 2.5.8.
 - `session_start` means the viewer opened the player, not that playback works.
-  The startup time counts from there, and a stream that never loads stays a
-  session with an `error` and no `first_frame`. The older vidstack version of
+  The startup time counts from there. A refused manifest or a segment that
+  cannot load gives an `error` event. The older vidstack version of
   this recipe sent it at `can-play`, so expect more sessions after a switch.
+- A refused license gives no `error` event: `<hls-video>` stalls, and the
+  session has a `session_start` and no `first_frame`. Count refusals in your
+  `/api/drm/*` routes, where the license server's answer is known.
 - Captions stay your job here: add the tracks from
   [the captions section](#captions--multi-language-webvtt-tracks) inside
   `<hls-video>`.
@@ -423,9 +426,9 @@ export const POST = async ({ request, getClientAddress }) => {
   if (!parsed.success) return new Response('invalid', { status: 400 });
 
   // Keep 10% of the sessions whole to control storage; always keep errors.
-  // The first 32 bits of a random UUID are random, so they pick the sessions.
+  // The last 32 bits of a v4 or v7 UUID are random, so they pick the sessions.
   const { kind, sessionId } = parsed.data;
-  if (kind !== 'error' && parseInt(sessionId.slice(0, 8), 16) >= 0.1 * 2 ** 32) {
+  if (kind !== 'error' && parseInt(sessionId.slice(-8), 16) >= 0.1 * 2 ** 32) {
     return new Response(null, { status: 204 });
   }
 
@@ -438,7 +441,8 @@ QoE metrics surface as Prometheus gauges via
 [observability.md](observability.md): `video_rebuffer_ratio`,
 `video_startup_time_ms_p99`, `video_error_rate_per_session`. Each is
 SLO-eligible — alert when degraded. Errors are kept from every session, so
-count the stored `session_start` events ten times in an error rate.
+count the stored `session_start` events ten times in an error rate. For failed
+starts, look only at sessions that have a stored `session_start`.
 
 ## Anti-patterns (24)
 
