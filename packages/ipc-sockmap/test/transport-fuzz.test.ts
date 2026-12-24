@@ -3,7 +3,7 @@
  * however the stream is chunked, and arbitrary bytes fail only as ProblemError.
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ProblemError } from '@sveltesentio/core';
 import { FrameDecoder, decodeFrame, encodeFrame } from '../src/transport.js';
