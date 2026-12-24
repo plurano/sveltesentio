@@ -27,6 +27,7 @@ describe('resolvePlayerElements', () => {
 		const hlsElement = 'hlsjs-video';
 		expect(mediaTag('/index.m3u8', { hlsElement })).toBe('hlsjs-video');
 		expect(mediaTag('/clip.mp4', { hlsElement })).toBe('video');
+		expect(mediaTag('/index.m3u8', { hlsElement: '' })).toBe('hls-video');
 	});
 
 	it('recognizes a playlist on a host that has its own adapter', () => {

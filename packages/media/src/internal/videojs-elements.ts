@@ -66,7 +66,7 @@ function resolveAdapter(src: string, type: string | undefined): AdapterType | nu
 
 function resolveMediaTag({ src, type, viewType, hlsElement }: PlayerSource): string {
 	const adapter = resolveAdapter(src, type);
-	if (adapter === 'hls') return hlsElement ?? `hls-${viewType}`;
+	if (adapter === 'hls') return hlsElement || `hls-${viewType}`;
 	// `null` is a URL without a known extension: the browser sniffs it, as it
 	// always did for a plain media element.
 	if (adapter === 'video' || adapter === 'audio' || adapter === null) return viewType;
@@ -141,13 +141,14 @@ export function reconnect(player: HTMLElement): void {
 	const skin = player.firstElementChild;
 	if (skin === null) return;
 	const next = skin.nextSibling;
-	if ('moveBefore' in player) {
+	// The typeof keeps this checkable on TypeScript 5.5, whose DOM types lack moveBefore.
+	if ('moveBefore' in player && typeof player.moveBefore === 'function') {
 		player.moveBefore(skin, next);
 		return;
 	}
 	const media = skin.querySelector<HTMLMediaElement>('video, audio');
 	const wasPlaying = media !== null && !media.paused;
-	(player as HTMLElement).insertBefore(skin, next);
+	player.insertBefore(skin, next);
 	if (wasPlaying) {
 		media.play().catch((error: unknown) => {
 			console.warn('[media/player] playback did not resume:', error);
