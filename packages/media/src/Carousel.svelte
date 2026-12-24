@@ -8,7 +8,7 @@ target-size per interface preset, and the `role="region"` /
 `aria-roledescription="carousel"` + keyboard envelope.
 
 `embla-carousel-svelte` is an OPTIONAL peer: pass its `emblaAction` (the
-package default export `use:emblaCarousel`) to enable dragging/snapping. Absent
+package's default export) to enable dragging/snapping. Absent
 it, the component degrades to a native scroll-snap region that still renders,
 keyboards, and passes axe — so it tests without the heavy peer.
 
@@ -17,6 +17,7 @@ The tested logic lives in `./carousel`; this file is a thin, a11y-correct view.
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Action } from 'svelte/action';
+	import { fromAction } from 'svelte/attachments';
 	import {
 		buildCarouselOptions,
 		navButtonTargetPx,
@@ -42,6 +43,10 @@ The tested logic lives in `./carousel`; this file is a thin, a11y-correct view.
 	const { label, children, preset = 'desktop', emblaAction, ...optionsInput }: Props = $props();
 
 	const options = $derived(buildCarouselOptions(optionsInput as CarouselOptionsInput));
+	// Two steps on purpose: a new attachment remounts embla and loses the scroll
+	// position. The first step only changes when the action itself does.
+	const action = $derived(emblaAction);
+	const attachEmbla = $derived(action && fromAction(action, () => options));
 	const targetPx = $derived(navButtonTargetPx(preset));
 	let viewport = $state<HTMLDivElement | null>(null);
 
@@ -58,8 +63,8 @@ The tested logic lives in `./carousel`; this file is a thin, a11y-correct view.
 <!-- A named <section> is an implicit landmark `region`; aria-roledescription
 	relabels it as a carousel per the WAI-ARIA carousel pattern. -->
 <section class="ssentio-carousel" aria-roledescription="carousel" aria-label={label}>
-	{#if emblaAction}
-		<div class="ssentio-carousel__viewport" bind:this={viewport} use:emblaAction={options}>
+	{#if attachEmbla}
+		<div class="ssentio-carousel__viewport" bind:this={viewport} {@attach attachEmbla}>
 			<div class="ssentio-carousel__container">{@render children()}</div>
 		</div>
 	{:else}

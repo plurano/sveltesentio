@@ -171,8 +171,10 @@ Plain `tsc` does not type-check `.svelte`; the typed, tested logic lives in
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<li
 						id={optionId(index)}
-						class="ssentio-cmd__option"
-						class:ssentio-cmd__option--active={index === activeIndex}
+						class={[
+							'ssentio-cmd__option',
+							{ 'ssentio-cmd__option--active': index === activeIndex },
+						]}
 						role="option"
 						aria-selected={index === activeIndex}
 						onclick={() => runAt(index)}
