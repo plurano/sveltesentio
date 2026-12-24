@@ -171,7 +171,7 @@
 		{
 			"customType": "regex",
 			"datasourceTemplate": "docker",
-			"description": "trivy image in ci.yml: tag and digest move together; a GitHub release lookup of aquasecurity/trivy fails on the hosted app, and its docker datasource dates tags only on Docker Hub",
+			"description": "trivy image in ci.yml: tag and digest move together; the hosted app reports a lookup error for the GitHub releases of aquasecurity/trivy, and the docker datasource dates tags only on Docker Hub",
 			"managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
 			"matchStrings": [
 				"\\s(?<depName>docker\\.io/aquasec/trivy):(?<currentValue>\\d+\\.\\d+\\.\\d+)@(?<currentDigest>sha256:[0-9a-f]{64})\\s"

@@ -28,6 +28,9 @@ function unmanagedPins(text) {
 		.filter((tool) => !managed.some((match) => match.startsWith(`${tool}_VERSION: `)));
 }
 
+/** Every command that fetches or runs an image, however its image is written. */
+const DOCKER = /^(?! *#).*\b(?:docker|podman) +(?:container +)?(?:run|pull|create)\b/gm;
+
 /** Images whose tag and digest no single manager updates together. */
 function unmanagedImages(text) {
 	const managed = imageManagers
@@ -102,6 +105,20 @@ describe('image pins in ci.yml', () => {
 		assert.deepEqual(unmanagedImages(planted), ['docker.io/foo/foo']);
 	});
 
+	it('cover every docker command, also one that names its image in another form', () => {
+		const commands = (text) => [...text.matchAll(DOCKER)].length;
+		const pins = (text) => imageManagers.flatMap((manager) => matchesOf(manager, text)).length;
+		assert.equal(commands(workflow), pins(workflow));
+		for (const command of [
+			'docker run docker.io/aquasec/trivy:0.75.0 image x',
+			'docker pull alpine',
+			'docker run --rm "foo/foo:1.2.3" version',
+		]) {
+			const planted = `${workflow}\n      - run: ${command}\n`;
+			assert.notEqual(commands(planted), pins(planted), command);
+		}
+	});
+
 	it('are reported when the digest is missing or cut', () => {
 		const untied = workflow.replace(/(aquasec\/trivy:[^@\s]+)@\S+/, '$1');
 		assert.deepEqual(unmanagedImages(untied), [TRIVY]);
@@ -127,7 +144,20 @@ describe('image pins in ci.yml', () => {
 		);
 	});
 
-	it('trivy: the scan runs the pinned image', () => {
-		assert.match(workflow, /docker run [^\n]*\\\n +docker\.io\/aquasec\/trivy:\S+ \\\n +fs /);
+	it('trivy: the pinned image scans the checkout and fails on high and critical findings', () => {
+		const command = workflow
+			.match(/^ +docker run (?:.*\\\n)*.*$/m)[0]
+			.replaceAll(/\s*\\\n\s*/g, ' ')
+			.replace(/@sha256:[0-9a-f]{64}/, '')
+			.replace(/(aquasec\/trivy):\S+/, '$1')
+			.trim();
+		assert.equal(
+			command,
+			[
+				'docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --workdir /repo',
+				`${TRIVY} fs --scanners vuln,misconfig --severity HIGH,CRITICAL`,
+				'--exit-code 1 --no-progress --skip-version-check .',
+			].join(' '),
+		);
 	});
 });

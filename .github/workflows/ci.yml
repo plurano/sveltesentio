@@ -344,10 +344,10 @@ jobs:
       - run: pnpm audit --audit-level=high
 
   # Declared by the security:high facet. gitleaks owns secret scanning; trivy below scans
-  # dependencies and configuration only, so each finding has one owner. Both binaries are
-  # pinned by release tag and sha256 of the release archive; trivy's checksum list is also
-  # cosign-signed upstream, gitleaks publishes checksums only. Renovate moves tag and
-  # checksum together (customManagers in renovate.json), so the tag keeps its leading v.
+  # dependencies and configuration only, so each finding has one owner. gitleaks is
+  # pinned by release tag, with its leading v, and sha256 of the release archive; trivy by
+  # image tag and digest. Renovate moves both parts of a pin together (customManagers in
+  # renovate.json).
   secret-scan:
     name: Secret scan (gitleaks)
     # Linux only (HISS-21, #328): gitleaks scans git history, which is the same on every platform.
