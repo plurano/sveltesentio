@@ -51,6 +51,11 @@ jobs:
     name: Scorecard threshold
     needs: analysis
     if: ${{ !cancelled() }}
+    # Retries can stretch a run over the next merge; two runs must not
+    # change the shared issue at the same time.
+    concurrency:
+      group: scorecard-threshold
+      cancel-in-progress: false
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 import { defaultFetch, judge, runThreshold } from './scorecard-threshold.mjs';
 
 const SHA = 'c6012c019fcde69fed2f64c05471db47d285879c';
@@ -313,5 +314,17 @@ describe('runThreshold: branches', () => {
 			console.error = origError;
 			globalThis.fetch = origFetch;
 		}
+	});
+});
+
+describe('scorecard.yml threshold job', () => {
+	const file = fileURLToPath(new URL('../.github/workflows/scorecard.yml', import.meta.url));
+
+	it('runs one at a time, so that two runs cannot change the issue at once', () => {
+		const { threshold } = parse(readFileSync(file, 'utf8')).jobs;
+		assert.deepEqual(threshold.concurrency, {
+			group: 'scorecard-threshold',
+			'cancel-in-progress': false,
+		});
 	});
 });
