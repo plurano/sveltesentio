@@ -1,5 +1,5 @@
 import { render } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import Harness from './CarouselHarness.svelte';
 import { expectNoAxeViolations } from './axe-helper.js';
 
@@ -39,6 +39,32 @@ describe('Carousel', () => {
 	it('degrades to a native scroll-snap viewport when no embla action is provided', () => {
 		const { container } = render(Harness, { label: 'Featured titles' });
 		expect(container.querySelector('.ssentio-carousel__viewport--native')).toBeInTheDocument();
+	});
+
+	it('runs the embla action on the viewport through mount, option change and unmount', async () => {
+		const update = vi.fn();
+		const destroy = vi.fn();
+		const emblaAction = vi.fn(() => ({ update, destroy }));
+		const { container, rerender, unmount } = render(Harness, {
+			label: 'Featured titles',
+			loop: false,
+			emblaAction,
+		});
+		const viewport = container.querySelector('.ssentio-carousel__viewport');
+		expect(viewport).toBeInTheDocument();
+		expect(viewport).not.toHaveClass('ssentio-carousel__viewport--native');
+		expect(emblaAction).toHaveBeenCalledExactlyOnceWith(
+			viewport,
+			expect.objectContaining({ loop: false }),
+		);
+
+		await rerender({ loop: true });
+		expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ loop: true }));
+		expect(emblaAction).toHaveBeenCalledOnce();
+		expect(destroy).not.toHaveBeenCalled();
+
+		unmount();
+		expect(destroy).toHaveBeenCalledOnce();
 	});
 
 	it('is axe-clean (WCAG 2.2 AA)', async () => {

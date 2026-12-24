@@ -77,8 +77,8 @@ sets `aria-invalid` on the field so assistive tech announces the error.
 	<fieldset class="flex flex-col gap-3 border-0 p-0">
 		<legend class="text-sm font-medium text-foreground">Accent tokens (oklch)</legend>
 		{#each tokens as token (token)}
-			{@const value = override[token] ?? ''}
-			{@const invalid = value !== '' && !isValidOklch(value)}
+			{const value = $derived(override[token] ?? '')}
+			{const invalid = $derived(value !== '' && !isValidOklch(value))}
 			<div class="flex flex-col gap-1">
 				<label class="text-xs text-muted-foreground" for={fieldId(token)}>{token}</label>
 				<input

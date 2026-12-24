@@ -24,7 +24,7 @@
 		<nav>
 			<ul class="nav-root">
 				<li>
-					<a href={resolve('/')} class:active={page.url.pathname === '/'}>Overview</a>
+					<a href={resolve('/')} class={{ active: page.url.pathname === '/' }}>Overview</a>
 				</li>
 			</ul>
 			{#each data.nav as group (group.section)}
@@ -35,7 +35,7 @@
 							<li>
 								<a
 									href={resolve('/docs/[...slug]', { slug: doc.slug })}
-									class:active={currentSlug === doc.slug}
+									class={{ active: currentSlug === doc.slug }}
 									aria-current={currentSlug === doc.slug ? 'page' : undefined}
 								>
 									{doc.title}
