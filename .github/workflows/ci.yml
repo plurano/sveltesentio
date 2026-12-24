@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # The merge queue waits for the required checks on this event. It runs every package;
+  # CI Gate names the pull request only jobs it skips.
+  merge_group:
 
 permissions:
   contents: read
@@ -498,7 +501,8 @@ jobs:
   verify-all:
     name: Repository gate (make verify-all)
     # Runs on every pull request, documentation changes included: a skipped run is no evidence
-    # for the head. main takes changes only through pull requests, so a push does not repeat it.
+    # for the head. main takes changes only through pull requests, so a push or a
+    # merge group does not repeat it; the other jobs run on the merged state.
     if: github.event_name == 'pull_request'
     # Linux only (HISS-21, #328): portability.yml runs lint, type check and tests on Linux, macOS and Windows.
     runs-on: ubuntu-26.04
