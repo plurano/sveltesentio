@@ -1,12 +1,12 @@
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
 
-// Dev server for the Playwright e2e harness. Roots at `e2e/app` so Vite serves
-// the hand-built mount page (`index.html` → `main.ts`) which imports the real
-// `src/` player helpers. No Svelte plugin is needed — the harness drives the
-// framework-agnostic `actionForKey` / `playbackReducer` logic directly,
-// sidestepping Playwright-CT-for-Svelte-5 support gaps.
+// Build and preview server for the Playwright e2e harness. Roots at `e2e/app`,
+// whose page mounts the real `<Player>` from `src/`; `public/media` holds the
+// generated clip, the HLS rendition and the WebVTT tracks it plays.
 export default defineConfig({
 	root: new URL('./app', import.meta.url).pathname,
+	plugins: [svelte()],
 	server: {
 		port: 4318,
 		strictPort: true,

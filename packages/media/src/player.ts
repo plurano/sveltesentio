@@ -1,11 +1,10 @@
 /**
  * Headless player-source model: rendition selection, OS media-session
  * metadata, a typed play/pause/quality state machine, and a bring-your-own
- * `hls.js` attachment seam. Pure and framework-agnostic — the heavy
- * `<Player>` UI shell (vidstack) is a follow-through and intentionally absent
- * here so this package stays free of runtime media dependencies.
+ * `hls.js` attachment seam. Pure and framework-agnostic; `<Player>` (Video.js 10)
+ * lives in `./player/component` and does not depend on this module.
  *
- * @see ADR-0042 (Vidstack `@next` + `hls.js`) — issues #67 / #68.
+ * @see ADR-0061 (Video.js 10) — issues #67 / #68.
  */
 
 /**
@@ -195,7 +194,7 @@ export function playbackReducer(state: PlaybackState, event: PlaybackEvent): Pla
 /**
  * Minimal structural view of an `hls.js` instance — only the members the
  * attachment seam touches. Kept local so this package needs no `hls.js`
- * dependency (it is an optional peer).
+ * dependency or peer.
  */
 export interface HlsLike {
 	loadSource(url: string): void;

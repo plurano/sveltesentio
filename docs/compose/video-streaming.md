@@ -1,27 +1,26 @@
 # `video-streaming.md` — adaptive video streaming recipe for sveltesentio
 
-When [media-player.md](media-player.md) (vidstack + hls.js for
-single-file playback) outgrows its envelope — long-form content,
+When [media-player.md](media-player.md) (`<Player>` for
+files and plain HLS) outgrows its envelope — long-form content,
 live streams, paid-content protection, multi-bitrate delivery,
 thumbnail scrub previews, captions across multiple languages — you
 graduate to a **streaming** architecture: HLS or DASH manifests,
 adaptive bitrate (ABR), optional DRM (Widevine / FairPlay /
 PlayReady), CDN-delivered segments, and signed-URL access control,
-per [ADR-0042](../adr/0042-media-player.md) +
-[ADR-0023](../adr/0023-compliance-observability.md).
+per [ADR-0061](../adr/0061-videojs-10-media-player.md).
 
 This recipe **does not encode video itself** — it consumes
 manifests + segments produced by your encoding pipeline (ffmpeg /
 AWS MediaConvert / Mux / Cloudflare Stream / Bitmovin). The
 encoder is a separate concern; this recipe owns the **delivery
 contract** (signed URLs, manifest variants, captions, thumbnails),
-the **player wiring** (vidstack + hls.js + DRM EME hooks), and the
+the **player wiring** (Video.js 10 + DRM license servers), and the
 **observability** (QoE metrics: rebuffer ratio, startup time, ABR
 switches, error rate).
 
 ## Related
 
-- [media-player.md](media-player.md) — single-file vidstack baseline
+- [media-player.md](media-player.md) — the `<Player>` baseline
   (this recipe extends it for multi-bitrate / DRM / live)
 - [uploads.md](uploads.md) — content ingestion (videos uploaded for
   encoding)
@@ -36,8 +35,7 @@ switches, error rate).
   streamed metering
 - [content-moderation.md](content-moderation.md) — uploaded video
   classifier triage
-- [ADR-0042](../adr/0042-media-player.md)
-- [ADR-0023](../adr/0023-compliance-observability.md)
+- [ADR-0061](../adr/0061-videojs-10-media-player.md)
 
 ## When to use what — decision tree
 
@@ -58,7 +56,7 @@ Thumbnails on scrubber                          → this recipe (WebVTT thumbnai
 encoder (Mux / MediaConvert / ffmpeg)
    │ produces:
    │  - master.m3u8 / manifest.mpd
-   │  - <bitrate>/<segment>.ts or .m4s
+   │  - <bitrate>/<segment>.m4s (fMP4)
    │  - thumbnails.vtt + sprite.jpg
    │  - subtitles/<lang>.vtt
    │  - drm-key (KMS-stored)
@@ -72,7 +70,7 @@ SvelteKit /api/stream/{id}/manifest.m3u8
    │ - signed URL generation (CDN signed cookie or per-segment query)
    │ - manifest variant filter (geo, bitrate cap, accessibility)
    ▼
-client (vidstack + hls.js + EME for DRM)
+client (Video.js 10, EME for DRM)
    │ QoE metrics → /api/qoe (sampled)
 ```
 
@@ -228,27 +226,34 @@ export const GET = async ({ params, locals, getClientAddress, request }) => {
 
 `Cache-Control: private, max-age=10` on manifests — short enough to
 pick up new variants, long enough to absorb thundering-herd reloads.
-**Segments** (the underlying `.ts` / `.m4s` files) carry
+**Segments** (the underlying `.m4s` files) carry
 `Cache-Control: public, max-age=31536000, immutable` because they're
 content-addressed (filename includes a hash); they cache forever at
 the CDN.
 
-## Reference — vidstack player with HLS + DRM
+## Reference — player with HLS + DRM
+
+`<Player>` is enough when the stream has no license servers. Bind `player`
+and read the telemetry from its `store`. Protected streams need the
+structured `source` property, so this component composes the Video.js
+elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
 
 ```svelte
 <!-- src/lib/components/StreamPlayer.svelte -->
 <script lang="ts">
-  import 'vidstack/styles/defaults.css';
-  import { MediaPlayer, MediaProvider, useMediaStore } from '@vidstack/svelte';
+  // The player registers before its skin; otherwise keyboard shortcuts do not work.
+  import '@videojs/html/video/player';
+  import '@videojs/html/video/skin';
+  import '@videojs/html/media/hls-video';
+  import type { HlsVideoElement } from '@videojs/html/media/hls-video';
+  import type { VideoPlayerElement } from '@videojs/html/video';
   import type { VideoAsset, QoeEvent } from '@sveltesentio/streaming/schema';
 
   type Props = { asset: VideoAsset };
   const { asset }: Props = $props();
 
-  const manifestUrl = $derived(
-    `/api/stream/${asset.id}/manifest.${asset.protocol === 'hls' ? 'm3u8' : 'mpd'}`,
-  );
-  let player: any = $state(null);
+  let player = $state<VideoPlayerElement>();
+  let video = $state<HlsVideoElement>();
   const sessionId = crypto.randomUUID();
 
   function emitQoe(kind: QoeEvent['kind'], details?: QoeEvent['details']) {
@@ -275,51 +280,63 @@ the CDN.
     }
   }
 
-  function onPlayerReady(p: any) {
-    player = p;
-    emitQoe('session_start');
-
-    p.addEventListener('can-play', () => emitQoe('first_frame'));
-    p.addEventListener('waiting', () => emitQoe('rebuffer_start'));
-    p.addEventListener('playing', () => emitQoe('rebuffer_end'));
-    p.addEventListener('quality-change', (e: CustomEvent<{ height: number; bandwidth: number }>) =>
-      emitQoe('bitrate_change', { height: e.detail.height, bandwidth: e.detail.bandwidth }),
-    );
-    p.addEventListener('error', (e: ErrorEvent) =>
-      emitQoe('error', { message: e.message ?? 'unknown' }),
-    );
-  }
+  $effect(() => {
+    if (!video) return;
+    video.source = {
+      src: `/api/stream/${asset.id}/manifest.m3u8`,
+      ...(asset.drm !== 'none' && {
+        drm: {
+          'com.apple.fps': {
+            licenseUrl: `/api/drm/fairplay/${asset.id}`,
+            serverCertificateUrl: '/api/drm/fairplay/certificate',
+          },
+          'com.widevine.alpha': { licenseUrl: `/api/drm/widevine/${asset.id}` },
+          'com.microsoft.playready': { licenseUrl: `/api/drm/playready/${asset.id}` },
+        },
+      }),
+    };
+  });
 
   $effect(() => {
+    emitQoe('session_start');
     return () => emitQoe('session_end');
   });
 
-  // DRM key system selection (browser support varies)
-  const drmConfig = $derived(
-    asset.drm === 'none'
-      ? undefined
-      : {
-          keySystems: {
-            'com.widevine.alpha': { serverURL: `/api/drm/widevine/${asset.id}` },
-            'com.apple.fps.1_0': { serverURL: `/api/drm/fairplay/${asset.id}` },
-            'com.microsoft.playready': { serverURL: `/api/drm/playready/${asset.id}` },
-          },
-        },
-  );
+  // Quality changes are state, not an event.
+  $effect(() => {
+    const store = player?.store;
+    let height = 0;
+    return store?.subscribe(() => {
+      const active = store.state.activeVideoRendition;
+      if (!active?.height || active.height === height) return;
+      height = active.height;
+      emitQoe('bitrate_change', { height, bandwidth: active.bitrate ?? 0 });
+    });
+  });
 </script>
 
-<MediaPlayer
-  src={manifestUrl}
-  title={asset.title}
-  crossorigin
-  storage="player-prefs"
-  oncan-play={(e) => onPlayerReady(e.detail.player)}
-  bind:player
->
-  <MediaProvider />
-  <!-- vidstack default UI; swap for custom controls per ux-principles -->
-</MediaPlayer>
+<video-player bind:this={player} content-title={asset.title}>
+  <video-skin>
+    <hls-video
+      bind:this={video}
+      playsinline
+      crossorigin="use-credentials"
+      onloadeddata={() => emitQoe('first_frame')}
+      onwaiting={() => emitQoe('rebuffer_start')}
+      onplaying={() => emitQoe('rebuffer_end')}
+      onerror={() => emitQoe('error', { message: video?.error?.message ?? 'unknown' })}
+    ></hls-video>
+  </video-skin>
+</video-player>
 ```
+
+- Captions stay your job here: add the tracks from
+  [the captions section](#captions--multi-language-webvtt-tracks) inside
+  `<hls-video>`.
+- `crossorigin="use-credentials"` sends the CDN cookies. The CDN must then
+  answer with a specific origin and `Access-Control-Allow-Credentials: true`.
+- DASH manifests need `<dash-video>`, a separate Video.js adapter.
+- Segments must be fMP4 (CMAF), see [media-player.md](media-player.md#sources).
 
 `navigator.sendBeacon` for `session_end` survives page unload (close
 tab, navigate away). Other events use `fetch` with `keepalive: true`
@@ -338,9 +355,9 @@ sprite.jpg#xywh=0,0,160,90
 sprite.jpg#xywh=160,0,160,90
 ```
 
-vidstack picks this up automatically via `<track kind="thumbnails"
-src="…/thumbnails.vtt">` — hovering the scrubber shows the
-appropriate sprite slice. Encoder must produce both `thumbnails.vtt`
+The skin picks this up from `<track kind="metadata" label="thumbnails"
+src="…/thumbnails.vtt" default>`: hovering the time slider shows the
+matching sprite slice. Encoder must produce both `thumbnails.vtt`
 
 - `sprite.jpg` (one tile every 10s is the rule of thumb).
 
@@ -366,7 +383,9 @@ off contexts (mobile, public spaces).
 
 For live, the manifest endpoint serves a **rolling** `.m3u8` with
 `#EXT-X-PLAYLIST-TYPE:EVENT` (live) and short segments (2-6s for
-LL-HLS targeting <5s end-to-end latency). Live introduces:
+LL-HLS targeting <5s end-to-end latency). The built-in HLS engine skips
+partial segments and plays with normal latency; low latency needs
+`<hlsjs-video>`. Live introduces:
 
 - **Manifest is mutable** — `Cache-Control: max-age=2` (sub-segment
   duration), CDN must honor short TTLs
@@ -430,7 +449,7 @@ SLO-eligible — alert when degraded.
    required.
 7. **No fallback for browsers without EME** — Widevine fails on
    Linux Firefox by default; no graceful message → broken playback.
-8. **CORS missing on segment URLs** — vidstack/hls.js can't fetch
+8. **CORS missing on segment URLs** — the player can't fetch
    bytes; manifest plays for 0.1s then errors.
 9. **`Vary` header missing on per-user manifest** — CDN serves
    wrong-user manifests to other users; data leak.
@@ -470,9 +489,8 @@ playsinline` on hero, click-to-unmute.
 
 ## References
 
-- ADRs: [0042](../adr/0042-media-player.md),
-  [0023](../adr/0023-compliance-observability.md),
-  [0019](../adr/0019-server-runtime-contract.md)
+- ADRs: [0061](../adr/0061-videojs-10-media-player.md),
+  [0019](../adr/0019-openapi-fetch-rfc9457.md)
 - Sibling recipes:
   [media-player.md](media-player.md),
   [uploads.md](uploads.md),
@@ -491,6 +509,6 @@ playsinline` on hero, click-to-unmute.
   `www.w3.org/TR/encrypted-media/`,
   Widevine `widevine.com`, FairPlay
   `developer.apple.com/streaming/fps/`,
-  vidstack `vidstack.io`, hls.js `github.com/video-dev/hls.js`,
+  Video.js 10 `videojs.org`,
   Mux `www.mux.com/docs`, Cloudflare Stream
   `developers.cloudflare.com/stream/`.

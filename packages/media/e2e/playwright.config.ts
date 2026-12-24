@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Playwright e2e config for @sveltesentio/media — keyboard-shortcut playback
-// (media/AGENTS.md "<Player> a11y: Vidstack-parity keyboard map"). Runs in
+// Playwright e2e config for @sveltesentio/media — playback, captions,
+// keyboard and accessibility of `<Player>` on Video.js 10 (ADR-0061). Runs in
 // Chromium, Firefox and WebKit against the production build of the mount-page
 // harness in `e2e/app`, served by `vite preview`: the Web Vitals budgets in
 // every spec measure shipped output, not the unbundled dev server (about

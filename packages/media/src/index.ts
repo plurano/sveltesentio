@@ -31,13 +31,8 @@ export type {
 } from './image.js';
 export { buildSrcSet, buildSrcSetCandidates, buildSizes, buildResponsiveImage } from './image.js';
 
-export type { PlayerAction, MediaTrack } from './player-controls.js';
-export {
-	actionForKey,
-	assertCaptionsContract,
-	formatMediaTime,
-	clampVolume,
-} from './player-controls.js';
+export type { MediaTrack } from './player-controls.js';
+export { assertCaptionsContract, formatMediaTime } from './player-controls.js';
 
 export type {
 	CarouselPreset,

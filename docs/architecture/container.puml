@@ -17,7 +17,7 @@ System_Boundary(browser, "Browser runtime") {
     Container(collab_client, "@sveltesentio/collab", "yjs + y-websocket + y-indexeddb", "createYjsStore rune binding")
     Container(uploads_client, "@sveltesentio/uploads", "tus-js-client + exifr + file-type", "Resumable + EXIF strip + MIME sniff")
     Container(flow_client, "@sveltesentio/flow", "@xyflow/svelte + elkjs worker", "Node editor + DAG layout")
-    Container(media_client, "@sveltesentio/media", "vidstack + hls.js + embla-carousel", "player / image sub-exports")
+    Container(media_client, "@sveltesentio/media", "@videojs/html + embla-carousel", "player / image sub-exports")
     Container(ai_client, "@sveltesentio/ai", "@huggingface/transformers (WebGPU)", "On-device inference + <AiDisclosure>")
     Container(charts_client, "@sveltesentio/charts", "LayerChart v2-next + uPlot escape hatch", "Dashboard charts + a11y wrapper")
     Container(shell_client, "@sveltesentio/shell", "@vite-pwa/sveltekit + D-pad focus graph", "Device-class layouts + PWA install")

@@ -20,13 +20,13 @@
 
 ### 1.2 Time-based media
 
-| SC                                                        | Level | Status | Evidence                                                                                     |
-| --------------------------------------------------------- | ----- | ------ | -------------------------------------------------------------------------------------------- |
-| 1.2.1 Audio-only / Video-only (Prerecorded)               | A     | ⚠️     | `@sveltesentio/media` exposes `<Caption>` + `<Transcript>` slots; consumer supplies content. |
-| 1.2.2 Captions (Prerecorded)                              | A     | ⚠️     | Vidstack (ADR-0042) supports WebVTT tracks; consumer must author captions.                   |
-| 1.2.3 Audio Description / Media Alternative (Prerecorded) | A     | ⚠️     | Same.                                                                                        |
-| 1.2.4 Captions (Live)                                     | AA    | ⚠️     | Vidstack live captions via HLS text tracks; consumer configures.                             |
-| 1.2.5 Audio Description (Prerecorded)                     | AA    | ⚠️     | Vidstack audio-description track.                                                            |
+| SC                                                        | Level | Status | Evidence                                                                                       |
+| --------------------------------------------------------- | ----- | ------ | ---------------------------------------------------------------------------------------------- |
+| 1.2.1 Audio-only / Video-only (Prerecorded)               | A     | ⚠️     | Consumer supplies the transcript or description next to `<Player>`.                            |
+| 1.2.2 Captions (Prerecorded)                              | A     | ⚠️     | `<Player>` (ADR-0061) refuses video without `tracks`; consumer must author WebVTT captions.    |
+| 1.2.3 Audio Description / Media Alternative (Prerecorded) | A     | ⚠️     | Same.                                                                                          |
+| 1.2.4 Captions (Live)                                     | AA    | ⚠️     | `<Player>` shows the WebVTT text tracks of a live HLS stream; consumer supplies them.          |
+| 1.2.5 Audio Description (Prerecorded)                     | AA    | ⚠️     | `<Player>` lists alternative audio tracks of an HLS stream; consumer supplies the description. |
 
 ### 1.3 Adaptable
 
@@ -43,7 +43,7 @@
 | SC                               | Level | Status | Evidence                                                                                                                                                                      |
 | -------------------------------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1.4.1 Use of Color               | A     | ✅     | oklch tokens (ADR-0006) + shape/icon redundancy in `@sveltesentio/ui` states.                                                                                                 |
-| 1.4.2 Audio Control              | A     | ✅     | Vidstack autoplay muted + user control.                                                                                                                                       |
+| 1.4.2 Audio Control              | A     | ✅     | `<Player>` autoplay is opt-in and muted; mute and volume controls are always present.                                                                                         |
 | 1.4.3 Contrast (Minimum)         | AA    | ✅     | Theme tokens (ADR-0046). axe `color-contrast` runs on every Storybook story in CI, default theme only. The token-pair contrast test of ADR-0031 is not built.                 |
 | 1.4.4 Resize Text                | AA    | ✅     | rem-based spacing (8pt grid); no pixel-fixed sizes in presets.                                                                                                                |
 | 1.4.5 Images of Text             | AA    | ✅     | Framework convention — no bitmap text.                                                                                                                                        |

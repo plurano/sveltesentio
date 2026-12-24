@@ -1,171 +1,177 @@
 <!--
 @component
-Player — a video/audio player shell with keyboard + a11y controls, wired to the
-headless `./player` core (`playbackReducer`, optional BYO `hls.js`). This is a
-deliberately thin, dependency-light shell over a native `<video>` / `<audio>`
-element so it renders and tests without the heavy `vidstack` peer present.
-Consumers wanting Vidstack's full chrome pass `vidstack` and mount its
-components inside the `controls` snippet; the keyboard + captions contract here
-still applies.
+Player — an accessible video/audio player on Video.js 10 (`@videojs/html`, an
+optional peer that this component requires). It renders the Video.js player,
+default skin and media elements, picks the HLS engine from `src`, and adds the
+framework's invariants on top.
 
-Invariants (ADR-0042 / AGENTS.md):
+Invariants (ADR-0061 / AGENTS.md):
 - Captions required for video — `assertCaptionsContract` throws unless `tracks`
   is supplied (`tracks={[]}` is the explicit opt-out).
 - Autoplay off by default; enabling it forces `muted` (browser policy).
-- Keyboard parity with Vidstack: Space/K, ← →, ↑ ↓, M, F, C.
+- Keyboard shortcuts, gestures, captions and quality menus, the error dialog and
+  the status announcements come from the Video.js skin; none are reimplemented.
 
-The tested logic lives in `./player` + `./player-controls`; this file is a
-thin, a11y-correct view.
+The server renders native `controls`, so files play before (or without) the
+Video.js modules. Labels follow the nearest `lang` attribute. `bind:player` gives
+the Video.js element, whose `store` holds state and actions, once it is usable.
 -->
 <script lang="ts">
-	import { BROWSER } from 'esm-env';
+	import type { AudioPlayerElement } from '@videojs/html/audio';
+	import type { LiveAudioPlayerElement } from '@videojs/html/live-audio';
+	import type { LiveVideoPlayerElement } from '@videojs/html/live-video';
+	import type { VideoPlayerElement } from '@videojs/html/video';
+	import { assertCaptionsContract, type MediaTrack } from './player-controls.js';
 	import {
-		actionForKey,
-		applyTransportAction,
-		assertCaptionsContract,
-		formatMediaTime,
-		type MediaTrack,
-	} from './player-controls.js';
+		registerPlayerElements,
+		resolvePlayerElements,
+		type PlayerStreamType,
+		type PlayerViewType,
+	} from './internal/videojs-elements.js';
+
+	type PlayerElement =
+		VideoPlayerElement | AudioPlayerElement | LiveVideoPlayerElement | LiveAudioPlayerElement;
 
 	interface Props {
 		/** Media source URL (`.m3u8`, `.mp4`, audio, …). */
 		src: string;
 		/** Accessible name for the player region — required. */
 		title: string;
+		/** MIME type of `src`, for URLs without a telling file extension. */
+		type?: string;
 		/** `video` (default) or `audio`. Video without `tracks` throws. */
-		viewType?: 'video' | 'audio';
-		/** Caption / subtitle tracks. Required for video (`[]` to opt out). */
+		viewType?: PlayerViewType;
+		/** `live` shows the live controls: a live button, no seeking or speed. */
+		streamType?: PlayerStreamType;
+		/**
+		 * WebVTT tracks. Required for video (`[]` to opt out). Besides captions,
+		 * `chapters` segments the time slider and `metadata` labelled `thumbnails`
+		 * adds previews; both need `default`.
+		 */
 		tracks?: readonly MediaTrack[];
+		/**
+		 * HLS media element to use instead of the built-in engine, which plays only
+		 * fMP4/CMAF segments. For MPEG-TS or AES-128 streams the app imports
+		 * `@videojs/html/media/hlsjs-video` and passes `hlsjs-video`.
+		 */
+		hlsElement?: string;
 		/** Poster image (video only). */
 		poster?: string;
+		/** CORS mode; needed for tracks or credentials on another origin. */
+		crossorigin?: 'anonymous' | 'use-credentials';
 		/** Opt in to autoplay; sets `muted` automatically. */
 		autoplay?: boolean;
+		/** The Video.js player element; `undefined` until its modules are loaded. */
+		player?: PlayerElement | undefined;
 	}
 
-	const { src, title, viewType = 'video', tracks, poster, autoplay = false }: Props = $props();
+	let {
+		src,
+		title,
+		type,
+		viewType = 'video',
+		streamType = 'on-demand',
+		tracks,
+		hlsElement,
+		poster,
+		crossorigin,
+		autoplay = false,
+		player = $bindable(),
+	}: Props = $props();
 
 	// One-shot mount-time invariant (WCAG 1.2.2): refuse to mount a caption-less
 	// video. Props are read once by design — the contract is fixed at construction.
 	// svelte-ignore state_referenced_locally
 	assertCaptionsContract(viewType, tracks);
 
-	let media = $state<HTMLMediaElement | null>(null);
-	let paused = $state(true);
-	let currentTime = $state(0);
-	let duration = $state(0);
-	// Autoplay must start muted (browser policy); the user can unmute via M after.
-	// svelte-ignore state_referenced_locally
-	let muted = $state(autoplay);
+	const elements = $derived(resolvePlayerElements({ src, type, viewType, streamType, hlsElement }));
+	// Tag names, not the object: a new `src` for the same tags must not detach `player`.
+	const playerTag = $derived(elements.player);
+	const skinTag = $derived(elements.skin);
+	const mediaTag = $derived(elements.media);
+	const isVideo = $derived(viewType === 'video');
 
-	const timeLabel = $derived(`${formatMediaTime(currentTime)} / ${formatMediaTime(duration)}`);
+	let host = $state<HTMLElement>();
+	let ready = $state(false);
 
-	function dispatch(key: KeyboardEvent): void {
-		const el = media;
-		if (!el) return;
-		const action = actionForKey(key);
-		if (action === undefined) return;
-		key.preventDefault();
-		if (applyTransportAction(el, action)) return;
-		switch (action) {
-			case 'toggle-mute':
-				el.muted = !el.muted;
-				muted = el.muted;
-				break;
-			case 'toggle-fullscreen':
-				if (BROWSER && el.requestFullscreen) {
-					// A refused request (no user activation, denied permission) leaves the
-					// player inline; report it instead of dropping the rejection.
-					void el.requestFullscreen().catch((error: unknown) => {
-						console.warn('[media/player] fullscreen request rejected:', error);
-					});
-				}
-				break;
-			case 'toggle-captions':
-				break;
-		}
-	}
+	// Spread, because the type of a dynamic tag knows only the global attributes.
+	const playerAttributes = $derived({
+		'content-title': title,
+		poster: isVideo ? poster : undefined,
+	});
+	const mediaAttributes = $derived({
+		src,
+		crossorigin,
+		preload: 'metadata',
+		autoplay: autoplay || undefined,
+		muted: autoplay || undefined,
+		playsinline: isVideo || undefined,
+		controls: ready ? undefined : true,
+	});
+
+	$effect(() => {
+		const element = host;
+		let current = true;
+		registerPlayerElements({ player: playerTag, skin: skinTag, media: mediaTag }).then(
+			() => {
+				if (!current) return;
+				ready = true;
+				player = element as PlayerElement | undefined;
+			},
+			(error: unknown) => {
+				// The native controls stay, so a file source still plays.
+				console.warn('[media/player] Video.js failed to load, using native controls:', error);
+			},
+		);
+		return () => {
+			current = false;
+			ready = false;
+			player = undefined;
+		};
+	});
 </script>
 
-<div
-	class="ssentio-player"
-	data-view-type={viewType}
-	role="group"
-	aria-label={title}
-	aria-roledescription="media player"
->
-	{#if viewType === 'audio'}
-		<audio
-			bind:this={media}
-			bind:paused
-			bind:currentTime
-			bind:duration
-			{src}
-			{autoplay}
-			{muted}
-			controls
-			preload="metadata"
-			onkeydown={dispatch}
-		></audio>
-	{:else}
-		<video
-			bind:this={media}
-			bind:paused
-			bind:currentTime
-			bind:duration
-			{src}
-			{poster}
-			{autoplay}
-			{muted}
-			controls
-			playsinline
-			preload="metadata"
-			onkeydown={dispatch}
-		>
-			{#each tracks ?? [] as track (track.src)}
-				<track
-					src={track.src}
-					kind={track.kind}
-					srclang={track.srclang}
-					label={track.label}
-					default={track.default}
-				/>
-			{/each}
-		</video>
-	{/if}
-	<p class="ssentio-player__time" aria-live="off">
-		<span class="ssentio-player__sr-only">Playback position:</span>
-		{timeLabel}
-		<span class="ssentio-player__sr-only">{paused ? '(paused)' : '(playing)'}</span>
-	</p>
+<!-- Names which player this is; the skin inside is a group labelled "Media player". -->
+<div class="ssentio-player" data-view-type={viewType} role="group" aria-label={title}>
+	<media-i18n>
+		<svelte:element this={playerTag} bind:this={host} {...playerAttributes}>
+			<svelte:element this={skinTag} class="ssentio-player__skin">
+				<svelte:element this={mediaTag} {...mediaAttributes}>
+					{#each tracks ?? [] as track (track.src)}
+						<track
+							src={track.src}
+							kind={track.kind}
+							srclang={track.srclang}
+							label={track.label}
+							default={track.default}
+						/>
+					{/each}
+				</svelte:element>
+			</svelte:element>
+		</svelte:element>
+	</media-i18n>
 </div>
 
 <style>
-	.ssentio-player {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-	}
+	.ssentio-player__skin {
+		--media-scale-unit: var(--ssentio-player-scale-unit, 1rem);
 
-	.ssentio-player :global(video),
-	.ssentio-player :global(audio) {
+		display: block;
 		width: 100%;
 	}
 
-	.ssentio-player__time {
-		margin: 0;
-		font-size: 0.875rem;
-		font-variant-numeric: tabular-nums;
+	/* The height of the audio skin, reserved while its modules load. */
+	.ssentio-player[data-view-type='audio'] .ssentio-player__skin {
+		min-height: calc(2.75 * var(--media-scale-unit));
 	}
 
-	.ssentio-player__sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
+	.ssentio-player[data-view-type='video'] .ssentio-player__skin {
+		aspect-ratio: var(--ssentio-player-aspect-ratio, 16 / 9);
+	}
+
+	/* Until the skin is defined, the native element fills the reserved box. */
+	.ssentio-player__skin:not(:defined) > :global(:is(video, audio)) {
+		width: 100%;
+		height: 100%;
 	}
 </style>
