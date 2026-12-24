@@ -12,7 +12,8 @@ import { defaultFetch, judge, runThreshold } from './scorecard-threshold.mjs';
 
 const SHA = 'c6012c019fcde69fed2f64c05471db47d285879c';
 const OLD = '27bbf93000000000000000000000000000000000';
-const URL_OF_SHA = `https://api.scorecard.dev/projects/github.com/o/r?commit=${SHA}`;
+const URL_OF_REPO = 'https://api.scorecard.dev/projects/github.com/o/r';
+const URL_OF_SHA = `${URL_OF_REPO}?commit=${SHA}`;
 const published = (score, commit = SHA) => ({ score, repo: { name: 'github.com/o/r', commit } });
 const env = (threshold = '7') => ({
 	REPOSITORY: 'github.com/o/r',
@@ -35,12 +36,27 @@ async function run(results, threshold) {
 	return { code, urls, lines };
 }
 
-/** Every request must ask for SHA and use an address no other request used. */
+/** Runs the script against an API that gives each of its two addresses one fixed answer. */
+async function runByAddress({ repo, commit }) {
+	const urls = [];
+	const code = await runThreshold(env('7'), {
+		fetchResult: async (url) => {
+			urls.push(url);
+			return new URL(url).searchParams.has('commit') ? commit : repo;
+		},
+		delayMs: 0,
+		log: () => {},
+	});
+	return { code, urls };
+}
+
+/** Requests ask for the repository and for SHA in turn, never twice at one address. */
 function assertFreshUrls(urls, count) {
 	assert.equal(urls.length, count);
 	assert.equal(new Set(urls).size, count);
-	for (const url of urls) {
-		assert.ok(url.startsWith(`${URL_OF_SHA}&fresh=`), url);
+	for (const [index, url] of urls.entries()) {
+		const prefix = index % 2 === 0 ? `${URL_OF_REPO}?fresh=` : `${URL_OF_SHA}&fresh=`;
+		assert.ok(url.startsWith(prefix), url);
 		assert.match(new URL(url).searchParams.get('fresh') ?? '', /^[0-9a-f-]{36}$/);
 	}
 }
@@ -105,25 +121,45 @@ describe('runThreshold', () => {
 		assertFreshUrls(urls, 3);
 	});
 
+	it('passes when only the repository address holds the result', async () => {
+		const { code, urls } = await runByAddress({ repo: published(8.3), commit: null });
+		assert.equal(code, 0);
+		assertFreshUrls(urls, 1);
+	});
+
+	it('passes when only the commit address holds the result', async () => {
+		for (const repo of [null, published(9, OLD)]) {
+			const { code, urls } = await runByAddress({ repo, commit: published(7.4) });
+			assert.equal(code, 0);
+			assertFreshUrls(urls, 2);
+		}
+	});
+
+	it('fails on a low score at either address', async () => {
+		const low = published(6.9);
+		assert.equal((await runByAddress({ repo: low, commit: published(9) })).code, 1);
+		assert.equal((await runByAddress({ repo: null, commit: low })).code, 1);
+	});
+
 	it('shares no address with an earlier run of the same commit', async () => {
 		const first = await run([null], '7');
 		const rerun = await run([published(7.4)], '7');
 		assert.equal(rerun.code, 0);
-		assertFreshUrls([...first.urls, ...rerun.urls], 7);
+		assertFreshUrls([...first.urls, ...rerun.urls], 21);
 	});
 
-	it('gives up after six 404 answers and fails', async () => {
+	it('gives up after ten attempts that all answer 404', async () => {
 		const { code, urls, lines } = await run([null], '7');
 		assert.equal(code, 1);
-		assertFreshUrls(urls, 6);
+		assertFreshUrls(urls, 20);
 		assert.match(lines.at(-1) ?? '', /no result is published for c6012c0/);
 	});
 
-	it('gives up after six stale results and fails', async () => {
+	it('gives up after ten attempts that all answer for another commit', async () => {
 		const { code, urls, lines } = await run([published(9, OLD)], '7');
 		assert.equal(code, 1);
-		assert.equal(urls.length, 6);
-		assert.match(lines.at(-1) ?? '', /is for 27bbf93/);
+		assert.equal(urls.length, 20);
+		assert.match(lines.at(-1) ?? '', /is for 27bbf93.*; by commit: .*is for 27bbf93/);
 	});
 
 	it('exits 2 without a usable threshold, commit or repository', async () => {
@@ -328,13 +364,13 @@ describe('runThreshold: branches', () => {
 		assert.deepEqual(lines, [expected]);
 	});
 
-	it('boundary: stale verdict logs all six attempts before returning 1', async () => {
+	it('boundary: stale verdict logs all ten attempts before returning 1', async () => {
 		const { code, urls, lines } = await run([published(9, OLD)], '7');
 		assert.equal(code, 1);
-		assert.equal(urls.length, 6);
-		assert.equal(lines.length, 7);
-		assert.match(lines[0], /^scorecard-threshold: attempt 1 of 6:/);
-		assert.match(lines[5], /^scorecard-threshold: attempt 6 of 6:/);
+		assert.equal(urls.length, 20);
+		assert.equal(lines.length, 11);
+		assert.match(lines[0], /^scorecard-threshold: attempt 1 of 10:/);
+		assert.match(lines[9], /^scorecard-threshold: attempt 10 of 10:/);
 	});
 
 	it('positive: omitted io uses console.error logger and defaultFetch', async () => {

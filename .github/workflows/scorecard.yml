@@ -59,7 +59,8 @@ jobs:
       group: scorecard-threshold-${{ github.sha }}
       cancel-in-progress: false
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    # The score check retries for up to 8 minutes; the issue step runs after it.
+    timeout-minutes: 15
     permissions:
       contents: read
       issues: write
