@@ -15,7 +15,7 @@ catalogs:
     '@storybook/addon-vitest': 10.6.11
     '@storybook/svelte-vite': 10.6.11
     '@sveltejs/adapter-static': 4.0.2
-    '@sveltejs/kit': 3.6.0
+    '@sveltejs/kit': 3.7.0
     '@sveltejs/vite-plugin-svelte': 7.4.0
     '@tanstack/svelte-query': 6.4.12
     '@testing-library/svelte': 5.4.2
