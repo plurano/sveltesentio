@@ -3,7 +3,11 @@
 	"extends": ["//"],
 	"tasks": {
 		"test:e2e": {
-			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/e2e-vitals/**"]
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/tools/e2e-config/**",
+				"$TURBO_ROOT$/tools/e2e-vitals/**"
+			]
 		}
 	}
 }

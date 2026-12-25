@@ -1,22 +1,13 @@
-import { expect, test } from '@playwright/test';
-import {
-	installWebVitals,
-	settleWebVitals,
-	webVitalsOverBudget,
-} from '../../../tools/e2e-vitals/web-vitals.ts';
-import { expectState, openPlayer, readState, region } from './player.ts';
+import { expect } from '@playwright/test';
+import { settleWebVitals } from '../../../tools/e2e-vitals/web-vitals.ts';
+import { expectState, openPlayer, readState, region, test } from './player.ts';
 
 // The skin's keyboard map, driven by real key events on the focused player.
 
 test.beforeEach(async ({ page }) => {
-	await installWebVitals(page);
 	await openPlayer(page);
 	await settleWebVitals(page);
 	await region(page).focus();
-});
-
-test.afterEach(async ({ page }) => {
-	expect(await webVitalsOverBudget(page)).toEqual([]);
 });
 
 for (const key of ['Space', 'k']) {

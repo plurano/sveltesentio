@@ -1,9 +1,7 @@
-import { expect, test } from '@playwright/test';
-import {
-	installWebVitals,
-	settleWebVitals,
-	webVitalsOverBudget,
-} from '../../../../tools/e2e-vitals/web-vitals.ts';
+import { expect, test as base } from '@playwright/test';
+import { settleWebVitals, webVitalsFixtures } from '../../../../tools/e2e-vitals/web-vitals.ts';
+
+const test = base.extend<{ webVitals: void }>(webVitalsFixtures);
 
 /**
  * MFA challenge flow against the real `MfaChallenge` Svelte 5 component mounted
@@ -13,14 +11,8 @@ import {
  */
 test.describe('MfaChallenge', () => {
 	test.beforeEach(async ({ page }) => {
-		await installWebVitals(page);
 		await page.goto('/');
 		await settleWebVitals(page);
-	});
-
-	// Core Web Vitals of the harness page within the docs/principles.md §2.9 budgets.
-	test.afterEach(async ({ page }) => {
-		expect(await webVitalsOverBudget(page)).toEqual([]);
 	});
 
 	test('submit + verify happy path', async ({ page }) => {

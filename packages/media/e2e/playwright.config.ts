@@ -1,4 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
+import {
+	playwrightBaseConfig,
+	playwrightBaseUse,
+} from '../../../tools/e2e-config/playwright-base.ts';
 
 // Playwright e2e config for @sveltesentio/media — playback, captions,
 // keyboard and accessibility of `<Player>` on Video.js 10 (ADR-0061). Runs in
@@ -13,16 +17,8 @@ const PORT = 4319;
 const LIGHTHOUSE_SPEC = '**/lighthouse.spec.ts';
 
 export default defineConfig({
-	testDir: '.',
-	testMatch: '**/*.spec.ts',
-	fullyParallel: true,
-	forbidOnly: !!process.env.CI,
-	retries: process.env.CI ? 1 : 0,
-	reporter: process.env.CI ? 'github' : 'list',
-	use: {
-		baseURL: `http://localhost:${PORT}`,
-		trace: 'on-first-retry',
-	},
+	...playwrightBaseConfig,
+	use: playwrightBaseUse(PORT),
 	projects: [
 		{
 			name: 'chromium',
