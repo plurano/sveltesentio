@@ -14,8 +14,8 @@ catalogs:
     '@storybook/addon-svelte-csf': 5.1.6
     '@storybook/addon-vitest': 10.6.11
     '@storybook/svelte-vite': 10.6.11
-    '@sveltejs/adapter-static': 4.0.1
-    '@sveltejs/kit': 3.5.3
+    '@sveltejs/adapter-static': 4.0.2
+    '@sveltejs/kit': 3.6.0
     '@sveltejs/vite-plugin-svelte': 7.4.0
     '@tanstack/svelte-query': 6.4.12
     '@testing-library/svelte': 5.4.2
