@@ -26,7 +26,7 @@ function isMapping(value) {
 }
 
 /** Recognize bounded event lists or a mapping with its own named event. */
-function hasEvent(trigger, event) {
+export function hasEvent(trigger, event) {
 	if (typeof trigger === 'string') return trigger === event;
 	if (Array.isArray(trigger)) {
 		return trigger.length <= FILTER_LIMIT && trigger.includes(event);
@@ -251,20 +251,71 @@ function isResolvableCaller(job, workflowRef) {
 	return !isConstantFalse(job) && !(job.strategy && Object.hasOwn(job.strategy, 'matrix'));
 }
 
-/** Resolve one local reusable call against the already-read allow-list, without nesting. */
-function reusableJobNames(job, documents) {
-	if (!isResolvableCaller(job, LOCAL_WORKFLOW_RE)) return [];
+/** Find the already-read workflow of this repository that a job calls. */
+function localCallee(job, documents) {
+	if (typeof job.uses !== 'string' || !LOCAL_WORKFLOW_RE.test(job.uses)) return null;
 	const callee = documents.get(job.uses.slice(2));
-	if (!callee || !hasEvent(callee.doc?.on, 'workflow_call')) return [];
+	return callee && hasEvent(callee.doc?.on, 'workflow_call') ? callee : null;
+}
+
+/** List the jobs of the local workflow a job calls, or null when it cannot be read. */
+export function calledJobs({ job, documents }) {
+	const callee = localCallee(job, documents);
+	return callee && callee.jobs.map(([, target]) => ({ job: target, doc: callee.doc, documents }));
+}
+
+/** Resolve one local reusable call against the already-read allow-list, without nesting. */
+function reusableJobChecks(job, caller, documents) {
+	if (!isResolvableCaller(job, LOCAL_WORKFLOW_RE)) return [];
+	const callee = localCallee(job, documents);
+	if (!callee) return [];
 	return callee.jobs.flatMap(([id, target]) =>
-		publishedJobNames(id, target).map((name) => `${job.name} / ${name}`),
+		publishedJobNames(id, target).map((name) => ({
+			name: `${job.name} / ${name}`,
+			sources: [caller, { job: target, doc: callee.doc, documents }],
+		})),
 	);
 }
 
-/** Choose ordinary job or single-level reusable resolution without a recursive call graph. */
-function workflowJobNames(id, job, documents) {
+/** Whether a job's own display name has no unresolved expression. */
+function hasResolvedJobName(id, job) {
+	const name = job.name ?? id;
+	if (typeof name !== 'string' || !name.includes('${{')) return true;
+	return publishedJobNames(id, job).length > 0;
+}
+
+/** Expand one local reusable call into composite job entries, without nesting. */
+function reusableJobEntries(id, job, caller, callerResolved, documents) {
+	const callee = localCallee(job, documents);
+	if (!callee) return [];
+	const callerName = job.name ?? id;
+	return callee.jobs.map(([calleeId, target]) => ({
+		label: `${id} / ${calleeId}`,
+		name: `${callerName} / ${target.name ?? calleeId}`,
+		sources: [caller, { job: target, doc: callee.doc, documents }],
+		resolved: callerResolved && hasResolvedJobName(calleeId, target),
+	}));
+}
+
+/** List a job and, for a local reusable caller, one composite entry per callee job. */
+function workflowJobEntries(id, job, doc, documents) {
 	if (!isMapping(job)) return [];
-	return Object.hasOwn(job, 'uses') ? reusableJobNames(job, documents) : publishedJobNames(id, job);
+	const source = { job, doc, documents };
+	const resolved = hasResolvedJobName(id, job);
+	const own = { label: id, name: job.name ?? id, sources: [source], resolved };
+	return [own, ...reusableJobEntries(id, job, source, resolved, documents)];
+}
+
+/**
+ * Pair each check name with the jobs that must run for it: the job itself, or a caller and its
+ * callee. Resolves a single reusable level without a recursive call graph.
+ */
+function workflowJobChecks(id, job, doc, documents) {
+	if (!isMapping(job)) return [];
+	const source = { job, doc, documents };
+	return Object.hasOwn(job, 'uses')
+		? reusableJobChecks(job, source, documents)
+		: publishedJobNames(id, job).map((name) => ({ name, sources: [source] }));
 }
 
 /** List workflow files once, bounding directory I/O and refusing oversized inputs. */
@@ -335,8 +386,8 @@ async function readContextDocuments(rootDir, files, findings) {
 	return documents;
 }
 
-/** Retain pull_request publishers after all bounded documents are available for lookup. */
-export async function readContextWorkflows(rootDir, findings) {
+/** Retain matching workflow publishers after all bounded documents are available for lookup. */
+export async function readContextWorkflows(rootDir, findings, publishes = publishesPullRequest) {
 	const files = await listContextWorkflows(rootDir, findings);
 	if (files === null) return null;
 	const documents = await readContextDocuments(rootDir, files, findings);
@@ -344,13 +395,16 @@ export async function readContextWorkflows(rootDir, findings) {
 	for (let i = 0; i < files.length; i++) {
 		const relPath = files[i];
 		const source = documents.get(relPath);
-		if (!source || !publishesPullRequest(source.doc)) continue;
-		const { doc, jobs } = source;
-		const names = new Set(jobs.flatMap(([id, job]) => workflowJobNames(id, job, documents)));
-		const prefixes = jobs
+		if (!source || !publishes(source.doc)) continue;
+		const { doc, jobs: entries } = source;
+		const checks = entries.flatMap(([id, job]) => workflowJobChecks(id, job, doc, documents));
+		const jobs = entries.flatMap(([id, job]) => workflowJobEntries(id, job, doc, documents));
+		const remoteChecks = entries
 			.filter(([, job]) => isResolvableCaller(job, REMOTE_WORKFLOW_RE))
-			.map(([, job]) => `${job.name} / `);
-		publishers.push({ relPath, doc, names, prefixes });
+			.map(([, job]) => ({ prefix: `${job.name} / `, sources: [{ job, doc, documents }] }));
+		const names = new Set(checks.map(({ name }) => name));
+		const prefixes = remoteChecks.map(({ prefix }) => prefix);
+		publishers.push({ relPath, doc, names, prefixes, checks, remoteChecks, jobs });
 	}
 	return publishers;
 }
