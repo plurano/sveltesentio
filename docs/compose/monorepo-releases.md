@@ -19,10 +19,35 @@ This recipe documents the end-to-end flow:
 Measured on 2026-10-11. The workflows below are the recipe; this repository's
 own release job differs from it:
 
-- One workflow, `release-please.yml`, opens the release pull request,
+- One workflow, `release-please.yml`, opens the release pull requests,
   publishes and attests. No `release-sveltekit.yml` exists here.
+- `release-please-config.json` enables `separate-pull-requests`, opening one
+  release pull request per package so a package with a breaking change does not
+  hold back patches of others. `always-update` rebuilds the open ones after each
+  merge, because all of them edit `.release-please-manifest.json`.
+- A package that needs proof before its release is set to `draft-pull-request`
+  in its config entry. The draft state is set once, when the pull request
+  opens: a commit that joins after it was marked ready needs a new proof.
+- Merge `core` first when a package uses something new from it. A published
+  package pins the exact `core` version of its release commit.
+- The release job starts one publish run per release tag. That run works on the
+  tag, not on `main`, so later commits do not reach the package and the signed
+  provenance names the tagged commit. It waits up to ten minutes in
+  total for the workspace packages it depends on to appear on npm, then reads
+  the package's own versions, and reads those once more right before publishing.
+- To repeat a failed publish, start the workflow on the tag:
+  `gh workflow run release-please.yml --ref ui-v0.10.1`. Tags cut before this
+  job existed cannot be published this way; release a new patch instead. The
+  same holds for a version that is not on npm while a higher one is. A version
+  npm already holds can be repeated at any time to add a missing attestation.
+- If a `core` version never reached npm and a newer one did, a package that
+  pins the missing version cannot be published either. Release a new patch of
+  that package too.
+- When the release step itself fails partway, a tag can exist without a publish
+  run, and a repeated release run does not find it again. Compare the new tags
+  with npm and start the workflow on each missing one.
 - It attests SLSA provenance at Build Level 2 over the published source files
-  and generates one CycloneDX SBOM per run as a workflow artifact.
+  and generates one CycloneDX SBOM per published package run as a workflow artifact.
 - Not in place: an SBOM attached to the release, an SBOM attestation, cosign
   signatures, a verifiable npm provenance attestation. All four are tracked in
   [#280](https://github.com/plurano/sveltesentio/issues/280).
@@ -63,10 +88,10 @@ Adding a `.changeset/*.md` file per PR is pure friction that agents
 frequently skip. release-please parses what's already there.
 
 The trade-off: Changesets' batch cadence makes coordinated multi-package
-releases slightly simpler. release-please handles this via
-**component-coordinated** releases (multiple packages in a single
-release PR when their histories all have bumps pending) — good enough
-for this workspace.
+releases slightly simpler. By default release-please puts every package
+with a pending bump into a single release PR. This repository trades that
+for one PR per package and keeps the order by hand; see
+[State in this repository](#state-in-this-repository).
 
 ## Config shape
 
@@ -179,7 +204,9 @@ Provenance attestation + SBOM artifact uploaded
 
 One release PR is open at a time. Every non-release commit to `main`
 updates it. Merging it cuts the release; release-please closes and
-re-opens a fresh empty PR for the next cycle.
+re-opens a fresh empty PR for the next cycle. This repository instead
+opens one release pull request per package; see
+[State in this repository](#state-in-this-repository).
 
 ## `.github/workflows/release-please.yml`
 
