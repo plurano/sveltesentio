@@ -19,6 +19,7 @@ overrides:
     # Owner-approved 2026-10-11: one maintainer today, so praetor renders 0 required
     # approvals. Restore independent when a second maintainer or a review bot can approve.
     review_mode: single_maintainer
+    merge_queue: true
     # Required by the classic branch rule today; declared here so the ruleset carries them
     # and the classic rule can be retired.
     status_contexts:
