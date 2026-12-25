@@ -5,7 +5,7 @@
 	"description": "Colocated-IPC client for SvelteKit ↔ Golusoris: AF_UNIX (Tier 1) + length-prefixed framing + transport-ladder detection + eBPF SK_MSG sockhash (Tier 3) observe/handoff client — capability probe, systemd socket-activation, key-count/Prometheus observability, degrades to Tier 1. Node + Linux.",
 	"devDependencies": {
 		"@types/node": "catalog:sveltesentio",
-		"fast-check": "^4.10.2",
+		"fast-check": "^5.0.0",
 		"typescript": "catalog:sveltesentio",
 		"vitest": "catalog:sveltesentio"
 	},

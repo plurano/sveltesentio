@@ -16,7 +16,7 @@
 		"@testing-library/svelte": "catalog:sveltesentio",
 		"@types/jsdom": "^30.0.0",
 		"axe-core": "catalog:sveltesentio",
-		"fast-check": "^4.10.2",
+		"fast-check": "^5.0.0",
 		"svelte": "catalog:sveltesentio",
 		"svelte-sonner": "catalog:sveltesentio",
 		"typescript": "catalog:sveltesentio",
