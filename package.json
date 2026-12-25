@@ -14,7 +14,7 @@
 		"lint:root": "eslint . && prettier --check .",
 		"typecheck": "turbo typecheck",
 		"test": "turbo test",
-		"test:e2e": "turbo test:e2e",
+		"test:e2e": "turbo test:e2e --concurrency=1",
 		"test:stories": "pnpm --filter @sveltesentio/storybook run test:stories",
 		"ci": "turbo lint typecheck test build",
 		"check:exports": "node scripts/check-export-targets.mjs",
