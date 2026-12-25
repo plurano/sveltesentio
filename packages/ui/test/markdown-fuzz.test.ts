@@ -101,8 +101,8 @@ describe('renderMarkdown — fuzz counterexamples', () => {
 });
 
 describe('renderMarkdown — property fuzzing', () => {
-	it('emits only allowlisted tags, attributes and URIs', () => {
-		fc.assert(
+	it('emits only allowlisted tags, attributes and URIs', async () => {
+		await fc.assert(
 			fc.property(markdown, (source) => {
 				expect(violations(renderMarkdown(source))).toEqual([]);
 			}),
@@ -110,8 +110,8 @@ describe('renderMarkdown — property fuzzing', () => {
 		);
 	});
 
-	it('keeps a second pass inside the allowlist', () => {
-		fc.assert(
+	it('keeps a second pass inside the allowlist', async () => {
+		await fc.assert(
 			fc.property(markdown, (source) => {
 				expect(violations(renderMarkdown(renderMarkdown(source)))).toEqual([]);
 			}),

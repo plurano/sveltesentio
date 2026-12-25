@@ -24,8 +24,8 @@ const problemLike = fc.record(
 );
 
 describe('parseProblem — property fuzzing', () => {
-	it('never throws on arbitrary JSON values', () => {
-		fc.assert(
+	it('never throws on arbitrary JSON values', async () => {
+		await fc.assert(
 			fc.property(fc.jsonValue(), (input) => {
 				const doc = parseProblem(input);
 				if (doc !== undefined) expect(typeof doc.type).toBe('string');
@@ -34,8 +34,8 @@ describe('parseProblem — property fuzzing', () => {
 		);
 	});
 
-	it('round-trips every accepted document through ProblemError', () => {
-		fc.assert(
+	it('round-trips every accepted document through ProblemError', async () => {
+		await fc.assert(
 			fc.property(problemLike, (input) => {
 				const doc = parseProblem(input);
 				expect(doc).toBeDefined();
@@ -48,8 +48,8 @@ describe('parseProblem — property fuzzing', () => {
 		);
 	});
 
-	it('refuses a non-integer status', () => {
-		fc.assert(
+	it('refuses a non-integer status', async () => {
+		await fc.assert(
 			fc.property(
 				fc.double({ noNaN: true, noDefaultInfinity: true }).filter((n) => !Number.isInteger(n)),
 				(status) => {
