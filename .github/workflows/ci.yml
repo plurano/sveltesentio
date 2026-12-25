@@ -108,6 +108,7 @@ jobs:
           exit "$status"
       - run: pnpm check:cycles
       - run: pnpm check:declared-imports
+      - run: pnpm check:shared-versions
       - run: pnpm check:job-timeouts
       - run: pnpm check:platform-legs
       - run: pnpm check:ruleset

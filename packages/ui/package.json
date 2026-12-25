@@ -7,21 +7,20 @@
 	},
 	"description": "shadcn-svelte CLI wrapper, Tailwind 4 preset, design tokens per interface type",
 	"devDependencies": {
-		"@lucide/svelte": "^1.43.0",
-		"@storybook/addon-svelte-csf": "5.1.6",
-		"@sveltejs/vite-plugin-svelte": "^7.3.0",
+		"@lucide/svelte": "catalog:sveltesentio",
+		"@storybook/addon-svelte-csf": "catalog:sveltesentio",
+		"@sveltejs/vite-plugin-svelte": "catalog:sveltesentio",
 		"@sveltesentio/testing": "workspace:*",
 		"@tailwindcss/oxide": "^4.3.3",
 		"@testing-library/jest-dom": "^8.0.0",
-		"@testing-library/svelte": "^5.4.2",
+		"@testing-library/svelte": "catalog:sveltesentio",
 		"@types/jsdom": "^30.0.0",
-		"axe-core": "^4.13.0",
+		"axe-core": "catalog:sveltesentio",
 		"fast-check": "^4.10.2",
-		"jsdom": "^31.0.0",
-		"svelte": "^5.57.0",
-		"svelte-sonner": "^1.2.1",
-		"typescript": "^6.0.3",
-		"vitest": "^5.0.0"
+		"svelte": "catalog:sveltesentio",
+		"svelte-sonner": "catalog:sveltesentio",
+		"typescript": "catalog:sveltesentio",
+		"vitest": "catalog:sveltesentio"
 	},
 	"exports": {
 		".": {

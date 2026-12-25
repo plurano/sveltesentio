@@ -5,9 +5,9 @@
 	"description": "Yjs CRDT + y-websocket provider + createYjsStore / createYjsMap rune helpers + awareness/presence helpers",
 	"devDependencies": {
 		"lib0": "^0.2.117",
-		"svelte": "^5.57.0",
-		"typescript": "^6.0.3",
-		"vitest": "^5.0.0"
+		"svelte": "catalog:sveltesentio",
+		"typescript": "catalog:sveltesentio",
+		"vitest": "catalog:sveltesentio"
 	},
 	"exports": {
 		".": {

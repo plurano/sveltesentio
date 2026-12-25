@@ -1,14 +1,14 @@
 {
 	"description": "Native SSE client (backoff, buffered emitter) + ConnectRPC streaming",
 	"devDependencies": {
-		"@bufbuild/protobuf": "^2.14.1",
-		"@connectrpc/connect": "^2.2.0",
-		"@connectrpc/connect-web": "^2.2.0",
-		"@sveltejs/kit": "^3.0.0",
+		"@bufbuild/protobuf": "catalog:sveltesentio",
+		"@connectrpc/connect": "catalog:sveltesentio",
+		"@connectrpc/connect-web": "catalog:sveltesentio",
+		"@sveltejs/kit": "catalog:sveltesentio",
 		"@sveltesentio/core": "workspace:*",
-		"svelte": "^5.57.0",
-		"typescript": "^6.0.3",
-		"vitest": "^5.0.0"
+		"svelte": "catalog:sveltesentio",
+		"typescript": "catalog:sveltesentio",
+		"vitest": "catalog:sveltesentio"
 	},
 	"exports": {
 		".": {
