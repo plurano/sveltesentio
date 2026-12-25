@@ -33,7 +33,8 @@ own release job differs from it:
 - The release job starts one publish run per release tag. That run works on the
   tag, not on `main`, so later commits do not reach the package and the signed
   provenance names the tagged commit. It waits up to ten minutes in
-  total for the workspace packages it depends on to appear on npm.
+  total for the workspace packages it depends on to appear on npm, then reads
+  the package's own versions, and reads those once more right before publishing.
 - To repeat a failed publish, start the workflow on the tag:
   `gh workflow run release-please.yml --ref ui-v0.10.1`. Tags cut before this
   job existed cannot be published this way; release a new patch instead. The

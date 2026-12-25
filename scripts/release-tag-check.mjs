@@ -2,7 +2,8 @@
 // published: the tag names a configured package at its own version, sits on
 // main, is not a new version below one already on npm, and every workspace
 // package it depends on is on npm. Writes the package name and path to
-// $GITHUB_OUTPUT.
+// $GITHUB_OUTPUT. --no-wait leaves out the dependencies, which an earlier run
+// has seen on npm already.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +15,8 @@ const REGISTRY = 'https://registry.npmjs.org';
 const TIMEOUT_MS = 30_000;
 const WAIT_ATTEMPTS = 20;
 const WAIT_MS = 30_000;
-// Shared by all dependencies, so slow answers cannot use up the job's own limit.
+// Shared by all dependencies, lookups included, so slow answers cannot use up
+// the job's own limit.
 const WAIT_LIMIT_MS = 600_000;
 // A consumer installs these; a dev dependency is never installed from npm.
 const INSTALLED_FIELDS = ['dependencies', 'optionalDependencies', 'peerDependencies'];
@@ -53,12 +55,12 @@ function readAnswer(stdout) {
 }
 
 /** Every full version npm holds of a package, whatever its dist-tags say. */
-export function publishedVersions(name) {
+export function publishedVersions(name, timeout = TIMEOUT_MS) {
 	// --prefer-online: a repeated question must not be answered from the npm cache.
 	const options = ['versions', '--json', '--prefer-online', `--registry=${REGISTRY}`];
 	const result = spawnSync('npm', ['view', name, ...options], {
 		encoding: 'utf8',
-		timeout: TIMEOUT_MS,
+		timeout,
 	});
 	if (result.error) throw new Error(`npm view ${name} did not finish`, { cause: result.error });
 	const { versions, code } = readAnswer(result.stdout);
@@ -89,15 +91,16 @@ function workspaceDependencies(cwd, config, manifest) {
 
 /** Waits for a version on npm; a failed lookup costs one attempt, not the run. */
 async function waitForPackage({ name, version }, { lookup, pause, now, deadline }) {
-	let cause;
-	for (let attempt = 1; attempt <= WAIT_ATTEMPTS; attempt += 1) {
+	let cause = new Error('the time to wait is used up');
+	for (let attempt = 1; attempt <= WAIT_ATTEMPTS && now() < deadline; attempt += 1) {
 		try {
-			if ((await lookup(name)).includes(version)) return;
+			const timeout = Math.min(TIMEOUT_MS, deadline - now());
+			if ((await lookup(name, timeout)).includes(version)) return;
 			cause = undefined;
 		} catch (error) {
 			cause = error;
 		}
-		if (attempt === WAIT_ATTEMPTS || now() + WAIT_MS > deadline) break;
+		if (attempt === WAIT_ATTEMPTS || now() + WAIT_MS >= deadline) break;
 		await pause(WAIT_MS);
 	}
 	if (cause !== undefined) {
@@ -132,10 +135,14 @@ function checkVersion({ name, version }, published) {
 	}
 }
 
-/** Runs every check and returns the package to publish. */
+/**
+ * Runs every check and returns the package to publish. The package's own
+ * versions are read last: a newer one can reach npm during the wait.
+ */
 export async function checkReleaseTag({
 	tag,
 	cwd,
+	waits = true,
 	lookup = publishedVersions,
 	pause = sleep,
 	now = Date.now,
@@ -143,11 +150,11 @@ export async function checkReleaseTag({
 	const config = readJson(join(cwd, 'release-please-config.json'));
 	const release = releaseOfTag(tag, config);
 	const manifest = checkCheckout(cwd, release);
-	checkVersion(release, await lookup(release.name));
 	const wait = { lookup, pause, now, deadline: now() + WAIT_LIMIT_MS };
-	for (const dependency of workspaceDependencies(cwd, config, manifest)) {
+	for (const dependency of waits ? workspaceDependencies(cwd, config, manifest) : []) {
 		await waitForPackage(dependency, wait);
 	}
+	checkVersion(release, await lookup(release.name));
 	return release;
 }
 
@@ -156,6 +163,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 		const release = await checkReleaseTag({
 			tag: process.env.GITHUB_REF_NAME,
 			cwd: process.cwd(),
+			waits: !process.argv.includes('--no-wait'),
 		});
 		appendFileSync(process.env.GITHUB_OUTPUT, `name=${release.name}\npath=${release.path}\n`);
 	} catch (error) {

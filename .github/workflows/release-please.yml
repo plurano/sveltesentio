@@ -198,8 +198,9 @@ jobs:
 
       # Again, because a newer version of the package can reach npm while this
       # run installs; an older one published after it would become `latest`.
+      # The first check has seen the dependencies on npm, so this one never waits.
       - name: Check the release tag again
-        run: node scripts/release-tag-check.mjs
+        run: node scripts/release-tag-check.mjs --no-wait
 
       # Packages ship files:["src"] with exports → ./src/*.ts, so there is no
       # build step before publish (the tsc `build` output is never shipped).

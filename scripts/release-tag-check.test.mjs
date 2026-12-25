@@ -20,6 +20,7 @@ const config = {
 	packages: {
 		'packages/core': { 'package-name': '@sveltesentio/core' },
 		'packages/ipc-sockmap': { 'package-name': '@sveltesentio/ipc-sockmap' },
+		'packages/kit': { 'package-name': '@sveltesentio/kit' },
 		'packages/testing': { 'package-name': '@sveltesentio/testing' },
 		'packages/ui': { 'package-name': '@sveltesentio/ui' },
 	},
@@ -169,6 +170,13 @@ describe('checkReleaseTag', () => {
 			dependencies: { '@sveltesentio/core': 'workspace:*', clsx: '^2.0.0' },
 			devDependencies: { '@sveltesentio/testing': 'workspace:*' },
 		});
+		// The peer and optional fields count as much as the plain one.
+		write('packages/kit/package.json', {
+			name: '@sveltesentio/kit',
+			version: '0.1.0',
+			peerDependencies: { '@sveltesentio/core': 'workspace:*' },
+			optionalDependencies: { '@sveltesentio/ui': 'workspace:*' },
+		});
 		git('add', '-A');
 		git('commit', '-q', '-m', 'release');
 		git('update-ref', 'refs/remotes/origin/main', 'HEAD');
@@ -224,6 +232,19 @@ describe('checkReleaseTag', () => {
 		assert.equal(waits, 3);
 	});
 
+	it('waits for peer and optional workspace dependencies too', async () => {
+		const both = { ...coreHeld, '@sveltesentio/ui': ['0.10.1'] };
+		const pause = () => Promise.resolve();
+		assert.equal((await check('kit-v0.1.0', both)).version, '0.1.0');
+		for (const name of Object.keys(both)) {
+			const held = { ...both, [name]: [] };
+			await assert.rejects(
+				check('kit-v0.1.0', held, pause),
+				new RegExp(`${name}@.* is not on npm`, 'u'),
+			);
+		}
+	});
+
 	it('refuses after a bounded wait when a dependency never appears', async () => {
 		let waits = 0;
 		const pause = () => {
@@ -259,22 +280,77 @@ describe('checkReleaseTag', () => {
 		);
 	});
 
-	it('stops waiting after ten minutes when every answer is slow', async () => {
-		let time = 0;
-		const slow = (name) => {
-			time += 30_000;
-			return down(name);
+	/** A check on a clock where every question takes `answerMs`, or as long as it may take. */
+	function timed(answerMs, answer, tag = 'ui-v0.10.1') {
+		const clock = { time: 0, asked: [] };
+		const lookup = (name, timeout) => {
+			clock.asked.push([name, timeout]);
+			clock.time += Math.min(answerMs, timeout ?? answerMs);
+			return answer(name, clock);
 		};
 		const pause = (ms) => {
-			time += ms;
+			clock.time += ms;
+			return Promise.resolve();
+		};
+		const run = checkReleaseTag({ tag, cwd: repo, lookup, pause, now: () => clock.time });
+		return { clock, run };
+	}
+
+	it('stops waiting within ten minutes, the last question included', async () => {
+		for (const answerMs of [0, 5_000, 25_000, 30_000, 90_000]) {
+			const { clock, run } = timed(answerMs, down);
+			await assert.rejects(run, /could not be asked/u);
+			assert.ok(clock.time > 540_000 && clock.time <= 600_000, `${answerMs}: ${clock.time}`);
+		}
+	});
+
+	it('gives the last question only the time that is left', async () => {
+		const { clock, run } = timed(5_000, down);
+		await assert.rejects(run);
+		assert.deepEqual(clock.asked.at(-1), ['@sveltesentio/core', 5_000]);
+		assert.deepEqual(clock.asked[0], ['@sveltesentio/core', 30_000]);
+	});
+
+	it('shares the ten minutes between all dependencies', async () => {
+		// ui appears with the very last question, so none is left for core.
+		const late = (name, { time }) =>
+			Promise.resolve(name === '@sveltesentio/ui' && time >= 600_000 ? ['0.10.1'] : []);
+		const { clock, run } = timed(5_000, late, 'kit-v0.1.0');
+		await assert.rejects(
+			run,
+			/asked for @sveltesentio\/core@0\.8\.0: the time to wait is used up/u,
+		);
+		assert.equal(clock.time, 600_000);
+	});
+
+	it('reads the own versions after the wait', async () => {
+		const held = { '@sveltesentio/ui': ['0.10.0'] };
+		const pause = () => {
+			Object.assign(held, coreHeld, { '@sveltesentio/ui': ['0.10.0', '0.11.0'] });
 			return Promise.resolve();
 		};
 		await assert.rejects(
-			checkReleaseTag({ tag: 'ui-v0.10.1', cwd: repo, lookup: slow, pause, now: () => time }),
-			/could not be asked/u,
+			check('ui-v0.10.1', held, pause),
+			/already has @sveltesentio\/ui@0\.11\.0/u,
 		);
-		// The question about the package itself, ten minutes, and the last question.
-		assert.equal(time, 660_000);
+	});
+
+	it('without waits asks only for the own versions, and still refuses a lower one', async () => {
+		const asked = [];
+		const again = (versions) =>
+			checkReleaseTag({
+				tag: 'ui-v0.10.1',
+				cwd: repo,
+				waits: false,
+				pause: noPause,
+				lookup: (name) => {
+					asked.push(name);
+					return Promise.resolve(versions);
+				},
+			});
+		assert.equal((await again(['0.10.0'])).version, '0.10.1');
+		await assert.rejects(again(['0.11.0']), /already has/u);
+		assert.deepEqual(asked, ['@sveltesentio/ui', '@sveltesentio/ui']);
 	});
 
 	it('writes the outputs of the run on a tag, and none for a refused tag', needsShell, () => {
@@ -282,10 +358,10 @@ describe('checkReleaseTag', () => {
 		const bin = join(repo, 'bin');
 		mkdirSync(bin);
 		const PATH = stubNpm(bin, 1, npmFailure('E404'));
-		const run = (tag) => {
+		const run = (tag, ...args) => {
 			writeFileSync(output, '', 'utf8');
 			const script = join(scriptsDir, 'release-tag-check.mjs');
-			const result = spawnSync(process.execPath, [script], {
+			const result = spawnSync(process.execPath, [script, ...args], {
 				cwd: repo,
 				encoding: 'utf8',
 				timeout: 30_000,
@@ -297,6 +373,10 @@ describe('checkReleaseTag', () => {
 		assert.equal(good.status, 0, good.stderr);
 		assert.equal(good.output, 'name=@sveltesentio/core\npath=packages/core\n');
 		assert.match(readFileSync(join(bin, 'calls'), 'utf8'), /^view @sveltesentio\/core versions /u);
+		// npm holds nothing here: ui only passes when its dependency is not waited for.
+		const again = run('ui-v0.10.1', '--no-wait');
+		assert.equal(again.status, 0, again.stderr);
+		assert.match(readFileSync(join(bin, 'calls'), 'utf8'), /^view @sveltesentio\/ui versions /u);
 		const bad = run('core-v0.9.0');
 		assert.equal(bad.status, 1);
 		assert.equal(bad.output, '');
@@ -417,7 +497,7 @@ function publishJobFindings(workflow) {
 		],
 		[checkAt < at(/\bpnpm install\b/), 'tag check runs after install'],
 		[
-			steps[steps.indexOf(publishStep) - 1].run === steps[checkAt]?.run,
+			steps[steps.indexOf(publishStep) - 1].run === `${steps[checkAt]?.run} --no-wait`,
 			'the tag is not checked again right before publishing',
 		],
 		[/--filter="\$NAME"/.test(publishStep.run), 'publish is not limited to one package'],
