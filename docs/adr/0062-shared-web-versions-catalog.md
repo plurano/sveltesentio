@@ -29,10 +29,11 @@ Several repositories use the same web tools and each one updates them on its own
 - A consumer needs pnpm 12.26.0 or newer. Repositories on npm or pnpm 10 must switch first.
 - Versions are exact, where most `devDependencies` here were ranges. The lockfile resolves to the same versions as before.
 - `pnpm check:shared-versions` refuses a difference between the two files, a range, a `devDependency` that bypasses the catalog, and an entry nothing here uses.
-- Renovate needs a custom manager in each consumer, because it does not read `configDependencies`. The [package README](../../packages/versions/README.md) holds it.
+- Renovate needs a custom manager in each consumer, because it does not read `configDependencies`. It also needs `postUpdateOptions: ["pnpmDedupe"]`, or the lockfile stays behind. The [package README](../../packages/versions/README.md) holds both.
 - `scripts/check-playwright-image.mjs` reads the exact Playwright version through the catalog.
 
 ## Evidence
 
 - pnpm 12.26.0 and 12.30.1, tested 2026-12-25 with a packed package: install, frozen install and an update of the config dependency resolve to the versions of the catalog, also with the flags Renovate passes.
 - Renovate 44.227.4, local dry run on 2026-12-25: one proposed update for the config dependency in a consumer.
+- Renovate 44.227.4 source and pnpm 12.30.1, 2026-12-25: after a version change, `pnpm dedupe` with the flags Renovate passes updates the lockfile and the frozen install passes. Without it the frozen install fails with `ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE`.

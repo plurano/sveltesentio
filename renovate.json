@@ -87,12 +87,6 @@
 			"semanticCommitType": "fix"
 		},
 		{
-			"description": "A major update of a shared tool is no patch for the repositories that use the catalog",
-			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
-			"matchUpdateTypes": ["major"],
-			"semanticCommitType": "feat"
-		},
-		{
 			"description": "One pull request for all minor and patch updates of the shared catalog; a major update keeps the group of the rules above",
 			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
 			"matchUpdateTypes": ["minor", "patch"],
@@ -103,6 +97,12 @@
 			"matchDepNames": ["@playwright/test", "playwright", "mcr.microsoft.com/playwright"],
 			"groupName": "playwright",
 			"semanticCommitType": "fix"
+		},
+		{
+			"description": "A major update of a shared tool is no patch for the repositories that use the catalog",
+			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
+			"matchUpdateTypes": ["major"],
+			"semanticCommitType": "feat"
 		},
 		{
 			"description": "praetor-managed files: praetorctl adopt ships their updates and praetorctl audit locks them byte for byte",
