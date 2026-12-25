@@ -82,6 +82,25 @@
 			"groupName": "svelte ecosystem (non-major)"
 		},
 		{
+			"description": "The shared catalog lives in pnpm-workspace.yaml and packages/versions/config.yaml, both with this dependency type. A fix commit makes release-please cut a patch release of @sveltesentio/versions.",
+			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
+			"semanticCommitType": "fix"
+		},
+		{
+			"description": "One pull request for all minor and patch updates of the shared catalog; a major update keeps the group of the rules above",
+			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "shared web versions (non-major)"
+		},
+		{
+			"description": "scripts/check-playwright-image.mjs refuses an image tag that differs from the locked playwright version, so the image moves with the catalog",
+			"matchDatasources": ["docker"],
+			"matchDepNames": ["mcr.microsoft.com/playwright"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "shared web versions (non-major)",
+			"semanticCommitType": "fix"
+		},
+		{
 			"description": "praetor-managed files: praetorctl adopt ships their updates and praetorctl audit locks them byte for byte",
 			"matchFileNames": [
 				".github/workflows/praetor-docs.yml",
@@ -175,6 +194,16 @@
 			"managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
 			"matchStrings": [
 				"\\s(?<depName>docker\\.io/aquasec/trivy):(?<currentValue>\\d+\\.\\d+\\.\\d+)@(?<currentDigest>sha256:[0-9a-f]{64})\\s"
+			]
+		},
+		{
+			"customType": "regex",
+			"datasourceTemplate": "npm",
+			"depTypeTemplate": "pnpm.catalog.sveltesentio",
+			"description": "Shared pnpm catalog in packages/versions/config.yaml: npm.managerFilePatterns parses catalogs only from pnpm-workspace.yaml",
+			"managerFilePatterns": ["/^packages/versions/config\\.yaml$/"],
+			"matchStrings": [
+				"(?m)^    '(?<depName>[^'\\r\\n]+)': (?<currentValue>\\d+\\.\\d+\\.\\d+)\\r?$"
 			]
 		}
 	]

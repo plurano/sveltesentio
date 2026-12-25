@@ -4,10 +4,10 @@
 	},
 	"description": "Typed openapi-fetch client wired with core's RFC 9457 problemMiddleware + an openapi-typescript codegen recipe",
 	"devDependencies": {
-		"openapi-fetch": "^0.17.0",
-		"openapi-typescript": "^7.13.0",
-		"typescript": "^6.0.3",
-		"vitest": "^5.0.0"
+		"openapi-fetch": "catalog:sveltesentio",
+		"openapi-typescript": "catalog:sveltesentio",
+		"typescript": "catalog:sveltesentio",
+		"vitest": "catalog:sveltesentio"
 	},
 	"exports": {
 		".": {

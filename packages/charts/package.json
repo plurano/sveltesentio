@@ -1,18 +1,18 @@
 {
 	"description": "Thin LayerChart wrappers with a WCAG 2.2 AA accessibility envelope (ChartFigure) and dashboard presets",
 	"devDependencies": {
-		"@storybook/addon-svelte-csf": "5.1.6",
-		"@sveltejs/vite-plugin-svelte": "^7.3.0",
+		"@storybook/addon-svelte-csf": "catalog:sveltesentio",
+		"@sveltejs/vite-plugin-svelte": "catalog:sveltesentio",
 		"@sveltesentio/testing": "workspace:*",
 		"@testing-library/jest-dom": "^8.0.0",
-		"@testing-library/svelte": "^5.4.2",
-		"axe-core": "^4.13.0",
-		"jsdom": "^31.0.0",
+		"@testing-library/svelte": "catalog:sveltesentio",
+		"axe-core": "catalog:sveltesentio",
+		"jsdom": "catalog:sveltesentio",
 		"layerchart": "2.17.0",
-		"svelte": "^5.57.0",
-		"typescript": "^6.0.3",
-		"vite": "^8.2.2",
-		"vitest": "^5.0.0"
+		"svelte": "catalog:sveltesentio",
+		"typescript": "catalog:sveltesentio",
+		"vite": "catalog:sveltesentio",
+		"vitest": "catalog:sveltesentio"
 	},
 	"exports": {
 		".": {

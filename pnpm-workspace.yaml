@@ -6,6 +6,50 @@ strictDepBuilds: false
 packages:
   - 'packages/*'
   - 'apps/*'
+# Versions this workspace installs and packages/versions publishes for other
+# repositories. `pnpm check:shared-versions` keeps packages/versions/config.yaml equal.
+catalogs:
+  sveltesentio:
+    '@axe-core/playwright': 4.14.1
+    '@bufbuild/protobuf': 2.17.0
+    '@commitlint/cli': 21.3.0
+    '@commitlint/config-conventional': 21.3.0
+    '@connectrpc/connect': 2.4.2
+    '@eslint/js': 10.0.1
+    '@inlang/paraglide-js': 3.5.1
+    '@lucide/svelte': 1.95.0
+    '@playwright/test': 1.66.1
+    '@storybook/addon-a11y': 10.6.10
+    '@storybook/addon-svelte-csf': 5.1.6
+    '@storybook/addon-vitest': 10.6.10
+    '@storybook/svelte-vite': 10.6.10
+    '@sveltejs/adapter-static': 4.0.1
+    '@sveltejs/kit': 3.5.3
+    '@sveltejs/vite-plugin-svelte': 7.4.0
+    '@tanstack/svelte-query': 6.4.12
+    '@testing-library/svelte': 5.4.2
+    '@types/node': 26.6.12
+    '@typescript-eslint/eslint-plugin': 8.77.0
+    '@typescript-eslint/parser': 8.77.0
+    '@vitest/coverage-v8': 5.1.2
+    'axe-core': 4.14.1
+    'eslint': 10.17.0
+    'eslint-config-prettier': 10.2.0
+    'eslint-plugin-svelte': 3.24.1
+    'jsdom': 31.3.0
+    'openapi-fetch': 0.17.0
+    'openapi-typescript': 7.13.0
+    'prettier': 3.10.3
+    'prettier-plugin-svelte': 4.2.0
+    'storybook': 10.6.10
+    'svelte': 5.63.0
+    'svelte-check': 4.8.2
+    'svelte-eslint-parser': 1.13.0
+    'svelte-sonner': 1.2.3
+    'typescript': 6.0.3
+    'vite': 8.4.5
+    'vitest': 5.1.2
+    'zod': 4.6.7
 # Storybook releases frequently; exclude its (dev-only, never-shipped) packages
 # from pnpm's minimumReleaseAge cooldown so the showcase app always installs
 # (version-less so Renovate bumps don't re-trip the gate).
