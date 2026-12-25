@@ -108,6 +108,7 @@ jobs:
           exit "$status"
       - run: pnpm check:cycles
       - run: pnpm check:declared-imports
+      - run: pnpm check:shared-versions
       - run: pnpm check:job-timeouts
       - run: pnpm check:platform-legs
       - run: pnpm check:ruleset
@@ -116,7 +117,7 @@ jobs:
       - run: pnpm check:migration-codemods
       # eslint and prettier are called by name, not through the lint:scripts and format:check
       # package scripts, so the engine's declared-linters audit sees that CI runs them.
-      - run: node_modules/.bin/eslint scripts/
+      - run: node_modules/.bin/eslint scripts/ tools/
       - run: pnpm test:scripts
       - name: Check formatting with prettier
         env:
@@ -502,7 +503,8 @@ jobs:
     name: Repository gate (make verify-all)
     # Runs on every pull request, documentation changes included: a skipped run is no evidence
     # for the head. main takes changes only through pull requests, so a push or a
-    # merge group does not repeat it; the other jobs run on the merged state.
+    # merge group does not repeat it. The praetorctl checks at its end run in no other job, so
+    # they cover the pull request head and not the merged state of a queue.
     if: github.event_name == 'pull_request'
     # Linux only (HISS-21, #328): portability.yml runs lint, type check and tests on Linux, macOS and Windows.
     runs-on: ubuntu-26.04

@@ -4,22 +4,22 @@
 	},
 	"description": "Video, audio and live <Player> on Video.js 10, responsive blur-up <Image>, and a preset-aware embla <Carousel> — Svelte 5",
 	"devDependencies": {
-		"@playwright/test": "1.66.1",
-		"@storybook/addon-svelte-csf": "5.1.6",
-		"@sveltejs/vite-plugin-svelte": "^7.3.0",
+		"@playwright/test": "catalog:sveltesentio",
+		"@storybook/addon-svelte-csf": "catalog:sveltesentio",
+		"@sveltejs/vite-plugin-svelte": "catalog:sveltesentio",
 		"@sveltesentio/core": "workspace:*",
 		"@sveltesentio/testing": "workspace:*",
 		"@testing-library/jest-dom": "^8.0.0",
-		"@testing-library/svelte": "^5.4.2",
+		"@testing-library/svelte": "catalog:sveltesentio",
 		"@videojs/hlsjs-video": "10.10.0",
 		"@videojs/html": "10.10.0",
-		"axe-core": "^4.13.0",
-		"jsdom": "^31.0.0",
+		"axe-core": "catalog:sveltesentio",
+		"jsdom": "catalog:sveltesentio",
 		"lighthouse": "^13.5.0",
-		"svelte": "^5.57.0",
-		"typescript": "^6.0.3",
-		"vite": "^8.2.2",
-		"vitest": "^5.0.0"
+		"svelte": "catalog:sveltesentio",
+		"typescript": "catalog:sveltesentio",
+		"vite": "catalog:sveltesentio",
+		"vitest": "catalog:sveltesentio"
 	},
 	"exports": {
 		".": {

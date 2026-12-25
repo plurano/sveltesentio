@@ -154,6 +154,7 @@ describe('ci-affected: analyzeChanges', () => {
 			'scripts/ci-affected.mjs',
 			'packages/core/src/index.ts',
 			'packages/testing/src/index.ts',
+			'packages/versions/config.yaml',
 			'CODEOWNERS',
 			'docs/migrations/v0.2.md',
 			'tools/migrations/README.md',

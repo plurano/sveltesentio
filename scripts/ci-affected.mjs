@@ -30,6 +30,8 @@ export const SHARED_SURFACE_PATTERNS = [
 	/^scripts\//,
 	/^packages\/core\//,
 	/^packages\/testing\//,
+	// check-shared-versions.mjs in the lint job compares it with pnpm-workspace.yaml.
+	/^packages\/versions\/config\.yaml$/,
 	/^(docs\/)?CODEOWNERS$/,
 	...GATED_DOC_PATTERNS,
 ];
@@ -65,6 +67,7 @@ export const PACKAGE_DIRECTORY_MAP = {
 	'packages/testing': '@sveltesentio/testing',
 	'packages/ui': '@sveltesentio/ui',
 	'packages/uploads': '@sveltesentio/uploads',
+	'packages/versions': '@sveltesentio/versions',
 	'apps/docs': '@sveltesentio/docs',
 	'apps/integration': '@sveltesentio/integration',
 	'apps/storybook': '@sveltesentio/storybook',

@@ -47,6 +47,32 @@ function extractPkgVersions(pkgs, versions) {
 	}
 }
 
+/** Returns the specifier the lockfile records for a `catalog:<name>` specifier. */
+function catalogSpecifier(catalogs, specifier, pkgName) {
+	const catalog = /^catalog:(.*)$/.exec(specifier)?.[1];
+	if (catalog === undefined) return specifier;
+	return catalogs?.[catalog || 'default']?.[pkgName]?.specifier ?? specifier;
+}
+
+/**
+ * Replaces the catalog specifiers of Playwright packages in place. An unknown
+ * catalog entry stays as it is and is refused as a non-exact specifier.
+ */
+function inlineCatalogSpecifiers(doc) {
+	const sections = (getImporterEntries(doc) ?? []).flatMap(([, importer]) =>
+		IMPORTER_DEP_SECTIONS.map((section) => importer?.[section]).filter(isMapping),
+	);
+	for (const section of sections) {
+		for (const name of PLAYWRIGHT_PACKAGES) {
+			const entry = section[name];
+			if (isMapping(entry)) {
+				entry.specifier = catalogSpecifier(doc.catalogs, entry.specifier, name);
+			}
+		}
+	}
+	return doc;
+}
+
 function collectDocsJson(docs, docLimit = LOCK_DOC_LIMIT) {
 	if (docs.length > docLimit) {
 		throw new Error(`pnpm-lock.yaml exceeds limit of ${docLimit} documents, got ${docs.length}`);
@@ -54,7 +80,7 @@ function collectDocsJson(docs, docLimit = LOCK_DOC_LIMIT) {
 	const docsJson = [];
 	for (const doc of docs) {
 		if (doc.errors?.length > 0) throw doc.errors[0];
-		docsJson.push(doc.toJSON());
+		docsJson.push(inlineCatalogSpecifiers(doc.toJSON()));
 	}
 	return docsJson;
 }

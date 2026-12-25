@@ -2,8 +2,8 @@
 	"description": "Test helpers: deterministic testClock, a11y lane harness, Superforms + TanStack Query fixtures",
 	"devDependencies": {
 		"@sveltesentio/core": "workspace:*",
-		"typescript": "^6.0.3",
-		"vitest": "^5.0.0"
+		"typescript": "catalog:sveltesentio",
+		"vitest": "catalog:sveltesentio"
 	},
 	"exports": {
 		".": {

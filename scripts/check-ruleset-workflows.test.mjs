@@ -27,10 +27,10 @@ function canonical(combinations) {
 }
 
 /** Read publishers using repository fixture files and return their findings alongside names. */
-async function publishersFor(workflows) {
+async function publishersFor(workflows, publishes) {
 	const root = await fixture({ workflow: null, workflows });
 	const findings = [];
-	const publishers = await readContextWorkflows(root, findings);
+	const publishers = await readContextWorkflows(root, findings, publishes);
 	return { publishers, findings };
 }
 
@@ -407,6 +407,91 @@ it('T8 accepts null pull_request values and bounds event arrays', () => {
 	assert.equal(publishesPullRequest({ on: { pull_request: null } }), true);
 	assert.equal(publishesPullRequest({ on: ['pull_request', ...Array(99).fill('push')] }), true);
 	assert.equal(publishesPullRequest({ on: ['pull_request', ...Array(100).fill('push')] }), false);
+});
+
+it('T9 filters publishers with the default or a passed predicate', async () => {
+	const workflows = {
+		'.github/workflows/pr.yml': JSON.stringify({
+			on: 'pull_request',
+			jobs: { build: runnable() },
+		}),
+		'.github/workflows/queue.yml': JSON.stringify({
+			on: 'merge_group',
+			jobs: { queue: runnable({ name: 'Queue' }) },
+		}),
+	};
+	const paths = ({ publishers }) => publishers.map(({ relPath }) => relPath);
+	const byDefault = await publishersFor(workflows);
+	assert.deepEqual(byDefault.findings, []);
+	assert.deepEqual(paths(byDefault), ['.github/workflows/pr.yml']);
+	const mergeOnly = await publishersFor(workflows, (doc) => doc?.on === 'merge_group');
+	assert.deepEqual(mergeOnly.findings, []);
+	assert.deepEqual(paths(mergeOnly), ['.github/workflows/queue.yml']);
+});
+
+it('J4 records resolved and unresolved jobs with one level of local callee jobs', async () => {
+	const workflows = {
+		'.github/workflows/caller.yml': JSON.stringify({
+			on: 'pull_request',
+			jobs: {
+				literal: runnable({ name: 'Literal' }),
+				unnamed: runnable({ name: undefined }),
+				dynamic: runnable({ name: '${{ vars.NAME }}' }),
+				matrix: runnable({
+					name: 'Matrix (${{ matrix.os }})',
+					strategy: { matrix: { os: ['linux'] } },
+				}),
+				call: { name: 'Reusable', uses: './.github/workflows/callee.yml' },
+				dynamicCall: { name: '${{ vars.CALL }}', uses: './.github/workflows/callee.yml' },
+			},
+		}),
+		'.github/workflows/callee.yml': JSON.stringify({
+			on: 'workflow_call',
+			jobs: {
+				build: runnable({ name: 'Build' }),
+				expr: runnable({ name: '${{ inputs.label }}' }),
+			},
+		}),
+	};
+	const { publishers, findings } = await publishersFor(workflows);
+	assert.deepEqual(findings, []);
+	assert.equal(publishers.length, 1);
+	const entries = publishers[0].jobs.map(({ label, name, sources, resolved }) => ({
+		label,
+		name,
+		depth: sources.length,
+		resolved,
+	}));
+	assert.deepEqual(entries, [
+		{ label: 'literal', name: 'Literal', depth: 1, resolved: true },
+		{ label: 'unnamed', name: 'unnamed', depth: 1, resolved: true },
+		{ label: 'dynamic', name: '${{ vars.NAME }}', depth: 1, resolved: false },
+		{ label: 'matrix', name: 'Matrix (${{ matrix.os }})', depth: 1, resolved: true },
+		{ label: 'call', name: 'Reusable', depth: 1, resolved: true },
+		{ label: 'call / build', name: 'Reusable / Build', depth: 2, resolved: true },
+		{
+			label: 'call / expr',
+			name: 'Reusable / ${{ inputs.label }}',
+			depth: 2,
+			resolved: false,
+		},
+		{ label: 'dynamicCall', name: '${{ vars.CALL }}', depth: 1, resolved: false },
+		{
+			label: 'dynamicCall / build',
+			name: '${{ vars.CALL }} / Build',
+			depth: 2,
+			resolved: false,
+		},
+		{
+			label: 'dynamicCall / expr',
+			name: '${{ vars.CALL }} / ${{ inputs.label }}',
+			depth: 2,
+			resolved: false,
+		},
+	]);
+	const composite = publishers[0].jobs.find(({ label }) => label === 'call / build');
+	assert.equal(composite.sources[0].job.name, 'Reusable');
+	assert.equal(composite.sources[1].job.name, 'Build');
 });
 
 const branchCases = [

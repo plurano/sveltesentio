@@ -7,8 +7,8 @@
 	"description": "Resumable uploads — tus-js-client + exifr (EXIF strip) + file-type (magic-byte sniffing)",
 	"devDependencies": {
 		"tus-js-client": "^4.3.1",
-		"typescript": "^6.0.3",
-		"vitest": "^5.0.0"
+		"typescript": "catalog:sveltesentio",
+		"vitest": "catalog:sveltesentio"
 	},
 	"exports": {
 		".": {

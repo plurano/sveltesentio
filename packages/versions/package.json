@@ -1,0 +1,34 @@
+{
+	"description": "Shared pnpm catalog of web tool versions for SvelteKit and TypeScript repositories",
+	"engines": {
+		"pnpm": ">=12.26.0"
+	},
+	"files": [
+		"config.yaml",
+		"CHANGELOG.md",
+		"README.md"
+	],
+	"keywords": [
+		"sveltesentio",
+		"pnpm",
+		"catalog",
+		"config-dependencies",
+		"versions"
+	],
+	"license": "EUPL-1.2",
+	"name": "@sveltesentio/versions",
+	"pnpm": {
+		"config": "./config.yaml"
+	},
+	"private": true,
+	"publishConfig": {
+		"access": "public"
+	},
+	"repository": {
+		"directory": "packages/versions",
+		"type": "git",
+		"url": "git+https://github.com/plurano/sveltesentio.git"
+	},
+	"type": "module",
+	"version": "0.0.0"
+}

@@ -1,18 +1,18 @@
 {
 	"description": "Vite plugin, env schema, error types, id/clock utils — sveltesentio core",
 	"devDependencies": {
-		"@sveltejs/kit": "^3.0.0",
-		"@types/node": "^26.0.0",
-		"eslint": "^10.10.0",
+		"@sveltejs/kit": "catalog:sveltesentio",
+		"@types/node": "catalog:sveltesentio",
+		"eslint": "catalog:sveltesentio",
 		"esm-env": "^1.2.2",
 		"fast-check": "^4.10.2",
-		"openapi-fetch": "^0.17.0",
-		"svelte": "^5.57.0",
-		"svelte-eslint-parser": "^1.8.1",
-		"typescript": "^6.0.3",
+		"openapi-fetch": "catalog:sveltesentio",
+		"svelte": "catalog:sveltesentio",
+		"svelte-eslint-parser": "catalog:sveltesentio",
+		"typescript": "catalog:sveltesentio",
 		"uuid": "^14.0.2",
-		"vitest": "^5.0.0",
-		"zod": "^4.6.1"
+		"vitest": "catalog:sveltesentio",
+		"zod": "catalog:sveltesentio"
 	},
 	"exports": {
 		".": {

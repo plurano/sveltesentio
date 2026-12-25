@@ -52,13 +52,19 @@ function makeTwoDocLockfile({
 	doc1Packages = DEFAULT_DOC1_PACKAGES,
 	doc2Importers = {},
 	doc2Packages = DEFAULT_DOC2_PACKAGES,
+	doc2Catalogs = {},
 } = {}) {
 	const doc1 = stringify(
 		{ lockfileVersion: '9.0', importers: doc1Importers, packages: doc1Packages },
 		{ singleQuote: true },
 	);
 	const doc2 = stringify(
-		{ lockfileVersion: '9.0', importers: doc2Importers, packages: doc2Packages },
+		{
+			lockfileVersion: '9.0',
+			catalogs: doc2Catalogs,
+			importers: doc2Importers,
+			packages: doc2Packages,
+		},
 		{ singleQuote: true },
 	);
 	return `---\n${doc1}---\n${doc2}`;
@@ -143,6 +149,37 @@ describe('check-playwright-image exact specifier pins', () => {
 			assert.equal(result.finding, null);
 			assert.deepEqual(result.specifierFindings, []);
 		});
+
+		for (const [specifier, catalog] of [
+			['catalog:shared', 'shared'],
+			['catalog:', 'default'],
+		]) {
+			const importers = {
+				'packages/shell': {
+					devDependencies: { '@playwright/test': { specifier, version: '1.64.1' } },
+				},
+			};
+			const catalogs = (pin) => ({
+				[catalog]: { '@playwright/test': { specifier: pin, version: '1.64.1' } },
+			});
+
+			it(`accepts ${specifier} when the catalog entry is the exact version`, () => {
+				const result = getPlaywrightLockVersion(
+					makeTwoDocLockfile({ doc2Importers: importers, doc2Catalogs: catalogs('1.64.1') }),
+				);
+				assert.equal(result.version, '1.64.1');
+				assert.deepEqual(result.specifierFindings, []);
+			});
+
+			it(`refuses ${specifier} when the catalog entry is a range or absent`, () => {
+				for (const doc2Catalogs of [catalogs('^1.64.1'), {}]) {
+					const result = getPlaywrightLockVersion(
+						makeTwoDocLockfile({ doc2Importers: importers, doc2Catalogs }),
+					);
+					assert.equal(result.specifierFindings.length, 1);
+				}
+			});
+		}
 
 		it('accepts version with peer suffix 1.64.1(foo@1.0.0) and exact specifier 1.64.1', () => {
 			const yaml = makeTwoDocLockfile({
