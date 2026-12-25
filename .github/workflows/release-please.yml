@@ -143,8 +143,8 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}
     # One group per tag: a run publishes the package of its own tag only, and
     # GitHub's single pending slot per group never drops another tag's run. Two
-    # tags of one package can still overlap; the older one is refused only when
-    # the newer is on npm before its check. A running publish is never cancelled
+    # tags of one package can still overlap; the older one is refused when the
+    # newer is on npm before its last check, right before it publishes. A running publish is never cancelled
     # because cutting it can leave a published package without attestation.
     # scripts/release-publish-concurrency.test.mjs refuses a publish job without
     # this group.
@@ -195,6 +195,11 @@ jobs:
           format: cyclonedx-json
           output-file: sbom.cdx.json
           artifact-name: sbom.cdx.json
+
+      # Again, because a newer version of the package can reach npm while this
+      # run installs; an older one published after it would become `latest`.
+      - name: Check the release tag again
+        run: node scripts/release-tag-check.mjs
 
       # Packages ship files:["src"] with exports → ./src/*.ts, so there is no
       # build step before publish (the tsc `build` output is never shipped).

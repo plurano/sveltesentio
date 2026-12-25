@@ -31,8 +31,10 @@ const PLAIN_VALUE = /^[A-Za-z0-9_$]/;
 // workflow, and github.ref, the release tag a run publishes (release-tag-check
 // .test.mjs holds the job to its own tag). Every other expression could differ
 // between runs of one tag and split publishers that must serialize, so it is
-// refused, and so is a `${{` the reader cannot pair with its `}}`.
+// refused, and so is a `${{` the reader cannot pair with its `}}`. The tag itself
+// must be in the group: tags that share a group cancel each other's pending run.
 const EXPRESSION = /\$\{\{(.*?)\}\}/g;
+const TAG_EXPRESSION = /\$\{\{\s*github\.ref\s*\}\}/;
 const CONSTANT_EXPRESSIONS = new Set(['github.workflow', 'github.ref']);
 
 /** Scalar text after a YAML colon, with quotes and trailing comments removed. */
@@ -116,6 +118,9 @@ function groupFindings(group) {
 	}
 	if (group.replace(EXPRESSION, '').includes('${{')) {
 		findings.push(`concurrency group expression not read (${group})`);
+	}
+	if (findings.length === 0 && !TAG_EXPRESSION.test(group)) {
+		findings.push(`concurrency group is shared by all release tags (${group})`);
 	}
 	return findings;
 }
@@ -241,7 +246,7 @@ describe('release-please.yml publish concurrency: negative', () => {
 	});
 
 	it('refuses cancel-in-progress: true', () => {
-		const block = concurrencyBlock('group: release-please-publish', 'cancel-in-progress: true');
+		const block = concurrencyBlock('group: publish-${{ github.ref }}', 'cancel-in-progress: true');
 		assert.deepEqual(publishConcurrencyFindings(publishJob(block)), [
 			'cancel-in-progress must be false (cancel-in-progress: true)',
 		]);
@@ -249,7 +254,7 @@ describe('release-please.yml publish concurrency: negative', () => {
 
 	it('refuses an expression-valued cancel-in-progress', () => {
 		const expr = "cancel-in-progress: ${{ github.event_name == 'push' }}";
-		const block = concurrencyBlock('group: release-please-publish', expr);
+		const block = concurrencyBlock('group: publish-${{ github.ref }}', expr);
 		assert.deepEqual(publishConcurrencyFindings(publishJob(block)), [
 			`cancel-in-progress must be false (${expr})`,
 		]);
@@ -273,6 +278,16 @@ describe('release-please.yml publish concurrency: negative', () => {
 			assert.deepEqual(publishConcurrencyFindings(publishJob(block)), [
 				`concurrency group expression not allowed (${expression})`,
 			]);
+		}
+	});
+
+	it('refuses a group that all release tags share', () => {
+		for (const group of ['release-publish', '${{ github.workflow }}-publish']) {
+			const finding = [`concurrency group is shared by all release tags (${group})`];
+			const block = concurrencyBlock(`group: ${group}`);
+			assert.deepEqual(publishConcurrencyFindings(publishJob(block)), finding);
+			const shorthand = `    concurrency: ${group}`;
+			assert.deepEqual(publishConcurrencyFindings(publishJob(shorthand)), finding);
 		}
 	});
 
@@ -309,7 +324,7 @@ describe('release-please.yml publish concurrency: negative', () => {
 	});
 
 	it('refuses a concurrency key it does not read', () => {
-		const block = concurrencyBlock('group: release-please-publish', 'queue: max');
+		const block = concurrencyBlock('group: publish-${{ github.ref }}', 'queue: max');
 		assert.deepEqual(publishConcurrencyFindings(publishJob(block)), [
 			'concurrency key not read (queue)',
 		]);
@@ -322,18 +337,18 @@ describe('release-please.yml publish concurrency: negative', () => {
 
 describe('release-please.yml publish concurrency: boundary', () => {
 	it('accepts a concurrency block when cancel-in-progress is absent', () => {
-		const block = concurrencyBlock('group: release-please-publish');
+		const block = concurrencyBlock('group: publish-${{ github.ref }}');
 		assert.deepEqual(publishConcurrencyFindings(publishJob(block)), []);
 	});
 
 	it('accepts an explicit cancel-in-progress: false', () => {
-		const block = concurrencyBlock('group: release-please-publish', 'cancel-in-progress: false');
+		const block = concurrencyBlock('group: publish-${{ github.ref }}', 'cancel-in-progress: false');
 		assert.deepEqual(publishConcurrencyFindings(publishJob(block)), []);
 	});
 
 	it('accepts a constant workflow expression in group', () => {
 		const block = concurrencyBlock(
-			'group: ${{ github.workflow }}-publish',
+			'group: ${{ github.workflow }}-${{ github.ref }}',
 			'cancel-in-progress: false',
 		);
 		assert.deepEqual(publishConcurrencyFindings(publishJob(block)), []);
@@ -345,12 +360,12 @@ describe('release-please.yml publish concurrency: boundary', () => {
 	});
 
 	it('accepts the workflow expression without inner spaces', () => {
-		const block = concurrencyBlock('group: ${{github.workflow}}-publish');
+		const block = concurrencyBlock('group: ${{github.workflow}}-${{github.ref}}');
 		assert.deepEqual(publishConcurrencyFindings(publishJob(block)), []);
 	});
 
 	it('accepts string shorthand concurrency as group with cancel-in-progress false', () => {
-		const shorthand = '    concurrency: release-please-publish';
+		const shorthand = '    concurrency: publish-${{ github.ref }}';
 		assert.deepEqual(publishConcurrencyFindings(publishJob(shorthand)), []);
 	});
 

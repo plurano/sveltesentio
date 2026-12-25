@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
 
-import { checkReleaseTag, isLower, registryVersion, releaseOfTag } from './release-tag-check.mjs';
+import { checkReleaseTag, isLower, publishedVersions, releaseOfTag } from './release-tag-check.mjs';
 
 const scriptsDir = fileURLToPath(new URL('.', import.meta.url));
 const workflowPath = resolve(scriptsDir, '..', '.github', 'workflows', 'release-please.yml');
@@ -64,7 +64,7 @@ describe('isLower', () => {
 	});
 });
 
-describe('registryVersion', () => {
+describe('publishedVersions', () => {
 	const path = process.env.PATH;
 	let bin;
 
@@ -83,39 +83,42 @@ describe('registryVersion', () => {
 		process.env.PATH = stubNpm(bin, status, body);
 	};
 
-	it('asks the public registry past the cache and returns the version', () => {
-		answer(0, '["0.10.1"]');
-		assert.equal(registryVersion('@sveltesentio/ui', 'latest'), '0.10.1');
+	it('asks the public registry past the cache and returns every version', () => {
+		answer(0, '["0.9.0", "0.10.1"]');
+		assert.deepEqual(publishedVersions('@sveltesentio/ui'), ['0.9.0', '0.10.1']);
 		assert.equal(
 			readFileSync(join(bin, 'calls'), 'utf8').trim(),
-			'view @sveltesentio/ui@latest version --json --prefer-online --registry=https://registry.npmjs.org',
+			'view @sveltesentio/ui versions --json --prefer-online --registry=https://registry.npmjs.org',
 		);
 	});
 
-	it('reads the bare version of npm 11', () => {
+	it('reads the bare version of a package with one version', () => {
 		answer(0, '"0.10.1"');
-		assert.equal(registryVersion('@sveltesentio/ui', '0.10.1'), '0.10.1');
+		assert.deepEqual(publishedVersions('@sveltesentio/ui'), ['0.10.1']);
 	});
 
-	it('returns null for a version npm does not hold', () => {
+	it('returns no version for a package npm does not hold', () => {
 		answer(1, npmFailure('E404'));
-		assert.equal(registryVersion('@sveltesentio/ui', '9.9.9'), null);
+		assert.deepEqual(publishedVersions('@sveltesentio/ui'), []);
 	});
 
 	it('refuses any other answer instead of reading it as absent', () => {
-		answer(1, npmFailure('ECONNREFUSED'));
-		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /ECONNREFUSED/u);
-		answer(1, '');
-		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /exit 1/u);
-		answer(1, '["0.10.1"]');
-		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /exit 1/u);
-		answer(0, '');
-		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /no version/u);
+		const refused = [
+			[1, npmFailure('ECONNREFUSED'), /ECONNREFUSED/u],
+			[1, '', /exit 1/u],
+			[1, '["0.10.1"]', /exit 1/u],
+			[0, '', /no version/u],
+			[0, '{}', /no version/u],
+		];
+		for (const [status, body, message] of refused) {
+			answer(status, body);
+			assert.throws(() => publishedVersions('@sveltesentio/ui'), message);
+		}
 	});
 
 	it('refuses when npm cannot be started', () => {
 		process.env.PATH = join(bin, 'missing');
-		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /did not finish/u);
+		assert.throws(() => publishedVersions('@sveltesentio/ui'), /did not finish/u);
 	});
 });
 
@@ -124,10 +127,9 @@ describe('checkReleaseTag', () => {
 	const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'pipe', timeout: 30_000 });
 	const noPause = () => Promise.reject(new Error('must not wait'));
 
-	/** A registry stub: name@selector → version, everything else absent. */
-	const registry = (held) => (name, selector) =>
-		Promise.resolve(held[`${name}@${selector}`] ?? null);
-	const coreHeld = { '@sveltesentio/core@0.8.0': '0.8.0' };
+	/** A registry stub: name → versions, everything else absent. */
+	const registry = (held) => (name) => Promise.resolve(held[name] ?? []);
+	const coreHeld = { '@sveltesentio/core': ['0.8.0'] };
 
 	function write(path, content) {
 		mkdirSync(dirname(join(repo, path)), { recursive: true });
@@ -161,7 +163,7 @@ describe('checkReleaseTag', () => {
 		checkReleaseTag({ tag, cwd: repo, lookup: registry(held), pause });
 
 	it('returns the package when its installed workspace dependencies are on npm', async () => {
-		const held = { ...coreHeld, '@sveltesentio/ui@latest': '0.10.0' };
+		const held = { ...coreHeld, '@sveltesentio/ui': ['0.10.0'] };
 		assert.deepEqual(await check('ui-v0.10.1', held), {
 			path: 'packages/ui',
 			name: '@sveltesentio/ui',
@@ -170,14 +172,19 @@ describe('checkReleaseTag', () => {
 	});
 
 	it('accepts a repeated run of the newest version and a first release', async () => {
-		const held = { ...coreHeld, '@sveltesentio/ui@latest': '0.10.1' };
+		const held = { ...coreHeld, '@sveltesentio/ui': ['0.10.0', '0.10.1'] };
 		assert.equal((await check('ui-v0.10.1', held)).version, '0.10.1');
 		assert.equal((await check('core-v0.8.0', {})).version, '0.8.0');
 	});
 
-	it('refuses a version below the newest one on npm', async () => {
-		const held = { ...coreHeld, '@sveltesentio/ui@latest': '0.11.0' };
+	it('refuses a new version below any published one', async () => {
+		const held = { ...coreHeld, '@sveltesentio/ui': ['0.9.0', '0.11.0', '0.10.0'] };
 		await assert.rejects(check('ui-v0.10.1', held), /already has @sveltesentio\/ui@0\.11\.0/u);
+	});
+
+	it('accepts a published version below a newer one, to add its attestation', async () => {
+		const held = { ...coreHeld, '@sveltesentio/ui': ['0.10.1', '0.11.0'] };
+		assert.equal((await check('ui-v0.10.1', held)).version, '0.10.1');
 	});
 
 	it('waits for a dependency that is still being published', async () => {
@@ -199,29 +206,50 @@ describe('checkReleaseTag', () => {
 			return Promise.resolve();
 		};
 		await assert.rejects(
-			check('ui-v0.10.1', { '@sveltesentio/core@latest': '0.7.0' }, pause),
+			check('ui-v0.10.1', { '@sveltesentio/core': ['0.7.0'] }, pause),
 			/@sveltesentio\/core@0\.8\.0 is not on npm/u,
 		);
 		assert.equal(waits, 19);
 	});
 
+	/** Answers for the package itself and fails for every dependency. */
+	const down = (name) =>
+		name === '@sveltesentio/ui'
+			? Promise.resolve([])
+			: Promise.reject(new Error('npm answered 503'));
+
 	it('keeps waiting after a failed lookup and names the last failure', async () => {
 		let calls = 0;
-		const flaky = (name, selector) => {
-			if (selector === 'latest') return Promise.resolve(null);
+		const flaky = (name) => {
+			if (name === '@sveltesentio/ui') return Promise.resolve([]);
 			calls += 1;
-			return calls < 3 ? Promise.reject(new Error('npm answered 503')) : Promise.resolve(selector);
+			return calls < 3 ? Promise.reject(new Error('npm answered 503')) : Promise.resolve(['0.8.0']);
 		};
 		const pause = () => Promise.resolve();
 		await checkReleaseTag({ tag: 'ui-v0.10.1', cwd: repo, lookup: flaky, pause });
 		assert.equal(calls, 3);
-
-		const down = (name, selector) =>
-			selector === 'latest' ? Promise.resolve(null) : Promise.reject(new Error('npm answered 503'));
 		await assert.rejects(
 			checkReleaseTag({ tag: 'ui-v0.10.1', cwd: repo, lookup: down, pause }),
 			/could not be asked for @sveltesentio\/core@0\.8\.0: npm answered 503/u,
 		);
+	});
+
+	it('stops waiting after ten minutes when every answer is slow', async () => {
+		let time = 0;
+		const slow = (name) => {
+			time += 30_000;
+			return down(name);
+		};
+		const pause = (ms) => {
+			time += ms;
+			return Promise.resolve();
+		};
+		await assert.rejects(
+			checkReleaseTag({ tag: 'ui-v0.10.1', cwd: repo, lookup: slow, pause, now: () => time }),
+			/could not be asked/u,
+		);
+		// The question about the package itself, ten minutes, and the last question.
+		assert.equal(time, 660_000);
 	});
 
 	it('writes the outputs of the run on a tag, and none for a refused tag', () => {
@@ -243,7 +271,7 @@ describe('checkReleaseTag', () => {
 		const good = run('core-v0.8.0');
 		assert.equal(good.status, 0, good.stderr);
 		assert.equal(good.output, 'name=@sveltesentio/core\npath=packages/core\n');
-		assert.match(readFileSync(join(bin, 'calls'), 'utf8'), /^view @sveltesentio\/core@latest /u);
+		assert.match(readFileSync(join(bin, 'calls'), 'utf8'), /^view @sveltesentio\/core versions /u);
 		const bad = run('core-v0.9.0');
 		assert.equal(bad.status, 1);
 		assert.equal(bad.output, '');
@@ -363,6 +391,10 @@ function publishJobFindings(workflow) {
 			'a failed publish step does not stop the job',
 		],
 		[checkAt < at(/\bpnpm install\b/), 'tag check runs after install'],
+		[
+			steps[steps.indexOf(publishStep) - 1].run === steps[checkAt]?.run,
+			'the tag is not checked again right before publishing',
+		],
 		[/--filter="\$NAME"/.test(publishStep.run), 'publish is not limited to one package'],
 		[publishStep.env.NAME === '${{ steps.check.outputs.name }}', 'publish name is not checked'],
 		[
@@ -409,6 +441,15 @@ describe('release-please.yml publish job', () => {
 		[
 			'a failed publish step does not stop the job',
 			(w) => void (find(w, /release-tag-check/)['continue-on-error'] = true),
+		],
+		[
+			'the tag is not checked again right before publishing',
+			(w) =>
+				void w.jobs.publish.steps.splice(
+					w.jobs.publish.steps.indexOf(find(w, /pnpm.*publish/)),
+					0,
+					{ run: 'sleep 1' },
+				),
 		],
 		[
 			'publish is not limited to one package',

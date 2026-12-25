@@ -1,6 +1,6 @@
 // Checks the release tag a publish run was started on, before anything is
 // published: the tag names a configured package at its own version, sits on
-// main, is not older than the newest version on npm, and every workspace
+// main, is not a new version below one already on npm, and every workspace
 // package it depends on is on npm. Writes the package name and path to
 // $GITHUB_OUTPUT.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -14,6 +14,8 @@ const REGISTRY = 'https://registry.npmjs.org';
 const TIMEOUT_MS = 30_000;
 const WAIT_ATTEMPTS = 20;
 const WAIT_MS = 30_000;
+// Shared by all dependencies, so slow answers cannot use up the job's own limit.
+const WAIT_LIMIT_MS = 600_000;
 // A consumer installs these; a dev dependency is never installed from npm.
 const INSTALLED_FIELDS = ['dependencies', 'optionalDependencies', 'peerDependencies'];
 
@@ -39,29 +41,29 @@ export function isLower(a, b) {
 	return index >= 0 && left[index] < right[index];
 }
 
-/** The version and the error code in an answer of `npm view --json`. */
+/** The versions and the error code in an answer of `npm view --json`. */
 function readAnswer(stdout) {
-	const answer = stdout.trim() === '' ? undefined : JSON.parse(stdout);
-	// npm 12 answers with a list, npm 11 with the bare version.
-	return { version: [answer].flat()[0], code: answer?.error?.code };
+	const answer = stdout.trim() === '' ? [] : JSON.parse(stdout);
+	// npm may give a package with one version as the bare version, not as a list.
+	return { versions: [answer].flat(), code: answer?.error?.code };
 }
 
-/** The version npm holds under a version or dist-tag; null when it has none. */
-export function registryVersion(name, selector) {
-	const wanted = `${name}@${selector}`;
+/** Every full version npm holds of a package, whatever its dist-tags say. */
+export function publishedVersions(name) {
 	// --prefer-online: a repeated question must not be answered from the npm cache.
-	const options = ['version', '--json', '--prefer-online', `--registry=${REGISTRY}`];
-	const result = spawnSync('npm', ['view', wanted, ...options], {
+	const options = ['versions', '--json', '--prefer-online', `--registry=${REGISTRY}`];
+	const result = spawnSync('npm', ['view', name, ...options], {
 		encoding: 'utf8',
 		timeout: TIMEOUT_MS,
 	});
-	if (result.error) throw new Error(`npm view ${wanted} did not finish`, { cause: result.error });
-	const { version, code } = readAnswer(result.stdout);
-	if (code === 'E404') return null;
-	if (result.status !== 0 || typeof version !== 'string') {
-		throw new Error(`npm view ${wanted} gave no version (${code ?? `exit ${result.status}`})`);
+	if (result.error) throw new Error(`npm view ${name} did not finish`, { cause: result.error });
+	const { versions, code } = readAnswer(result.stdout);
+	if (code === 'E404') return [];
+	const readable = versions.length > 0 && versions.every((version) => typeof version === 'string');
+	if (result.status !== 0 || !readable) {
+		throw new Error(`npm view ${name} gave no version (${code ?? `exit ${result.status}`})`);
 	}
-	return version;
+	return versions;
 }
 
 /** Workspace packages a consumer of the manifest installs, with their versions. */
@@ -82,16 +84,17 @@ function workspaceDependencies(cwd, config, manifest) {
 }
 
 /** Waits for a version on npm; a failed lookup costs one attempt, not the run. */
-async function waitForPackage({ name, version }, lookup, pause) {
+async function waitForPackage({ name, version }, { lookup, pause, now, deadline }) {
 	let cause;
 	for (let attempt = 1; attempt <= WAIT_ATTEMPTS; attempt += 1) {
 		try {
-			if ((await lookup(name, version)) === version) return;
+			if ((await lookup(name)).includes(version)) return;
 			cause = undefined;
 		} catch (error) {
 			cause = error;
 		}
-		if (attempt < WAIT_ATTEMPTS) await pause(WAIT_MS);
+		if (attempt === WAIT_ATTEMPTS || now() + WAIT_MS > deadline) break;
+		await pause(WAIT_MS);
 	}
 	if (cause !== undefined) {
 		throw new Error(`npm could not be asked for ${name}@${version}: ${cause.message}`, { cause });
@@ -117,17 +120,30 @@ function checkCheckout(cwd, release) {
 	return manifest;
 }
 
+/** Refuses a new version below a published one; a version npm holds may be attested again. */
+function checkVersion({ name, version }, published) {
+	const newer = published.find((candidate) => isLower(version, candidate));
+	if (newer !== undefined && !published.includes(version)) {
+		throw new Error(`npm already has ${name}@${newer}; release a new patch instead`);
+	}
+}
+
 /** Runs every check and returns the package to publish. */
-export async function checkReleaseTag({ tag, cwd, lookup = registryVersion, pause = sleep }) {
+export async function checkReleaseTag({
+	tag,
+	cwd,
+	lookup = publishedVersions,
+	pause = sleep,
+	now = Date.now,
+}) {
 	const config = readJson(join(cwd, 'release-please-config.json'));
 	const release = releaseOfTag(tag, config);
 	const manifest = checkCheckout(cwd, release);
-	const newest = await lookup(release.name, 'latest');
-	if (newest !== null && isLower(release.version, newest)) {
-		throw new Error(`npm already has ${release.name}@${newest}; release a new patch instead`);
+	checkVersion(release, await lookup(release.name));
+	const wait = { lookup, pause, now, deadline: now() + WAIT_LIMIT_MS };
+	for (const dependency of workspaceDependencies(cwd, config, manifest)) {
+		await waitForPackage(dependency, wait);
 	}
-	const dependencies = workspaceDependencies(cwd, config, manifest);
-	for (const dependency of dependencies) await waitForPackage(dependency, lookup, pause);
 	return release;
 }
 
