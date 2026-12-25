@@ -31,7 +31,8 @@ const zod = catalogYaml({ zod: '4.6.7' });
 
 describe('findSharedVersionFindings', () => {
 	it('accepts equal catalogs whose entries are all used, beside other settings', () => {
-		const workspace = `packages:\n  - 'packages/*'\n${zod}  other:\n    left-pad: ^1.0.0\n`;
+		const other = '  other:\n    left-pad: ^1.0.0\n';
+		const workspace = `packages:\n  - packages/ui\n${zod}${other}`;
 		assert.deepEqual(findSharedVersionFindings(workspace, zod, using('zod')), []);
 	});
 
