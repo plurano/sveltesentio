@@ -1,7 +1,8 @@
 // Core Web Vitals inside the Playwright end-to-end suites of auth, media and
-// shell (docs/principles.md §2.9). Each suite calls `installWebVitals` before
-// it opens its harness, `settleWebVitals` once the page has loaded and before
-// the first interaction, and `webVitalsOverBudget` after every test.
+// shell (docs/principles.md §2.9). Each spec extends `test` with
+// `webVitalsFixtures` (which installs web-vitals before the test and checks
+// `webVitalsOverBudget` after it) and calls `settleWebVitals` once the page has
+// loaded and before the first interaction.
 //
 // web-vitals runs in the page as its UMD build: an init script is a classic
 // script, and the UMD build defines the `webVitals` global there. Every metric
@@ -146,3 +147,23 @@ export async function webVitalsOverBudget(page: Page): Promise<string[]> {
 	const required = await measurableLoadMetrics(page);
 	return budgetFindings(await readWebVitals(page), required);
 }
+
+/** Auto fixture that installs web-vitals before a test and checks budgets after it. */
+export const webVitalsFixtures: {
+	webVitals: [
+		(args: { page: Page }, use: (_: void) => Promise<void>) => Promise<void>,
+		{ auto: true },
+	];
+} = {
+	webVitals: [
+		async ({ page }, use) => {
+			await installWebVitals(page);
+			await use();
+			const findings = await webVitalsOverBudget(page);
+			if (findings.length > 0) {
+				throw new Error(`Web Vitals:\n${findings.join('\n')}`);
+			}
+		},
+		{ auto: true },
+	],
+};

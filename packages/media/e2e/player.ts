@@ -1,5 +1,6 @@
 import type { VideoPlayerStore } from '@videojs/html';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import { webVitalsFixtures } from '../../../tools/e2e-vitals/web-vitals.ts';
 
 type StoreState = VideoPlayerStore['state'];
 type Scalars = Pick<
@@ -15,6 +16,9 @@ type Scalars = Pick<
 >;
 
 const PLAYER = 'video-player, audio-player';
+
+/** `test` that also checks the Web Vitals budgets of the page it opened. */
+export const test = base.extend<{ webVitals: void }>(webVitalsFixtures);
 
 /** The scalar part of the live Video.js store: what the player reports, not what a control shows. */
 export function readState(page: Page): Promise<Scalars> {

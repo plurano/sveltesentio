@@ -1,9 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-import {
-	installWebVitals,
-	settleWebVitals,
-	webVitalsOverBudget,
-} from '../../../tools/e2e-vitals/web-vitals.ts';
+import { test as base, expect, type Page } from '@playwright/test';
+import { settleWebVitals, webVitalsFixtures } from '../../../tools/e2e-vitals/web-vitals.ts';
 
 // Arrow-key + gamepad roving-focus navigation through the sample focusable grid,
 // driving the SHIPPED `dpadNavigation` action in a real chromium browser.
@@ -19,17 +15,13 @@ async function focusedCell(page: Page): Promise<string | null> {
 	});
 }
 
+const test = base.extend<{ webVitals: void }>(webVitalsFixtures);
+
 test.beforeEach(async ({ page }) => {
-	await installWebVitals(page);
 	await page.goto('/');
 	// The harness seeds focus on the top-left cell.
 	await expect.poll(() => focusedCell(page)).toBe('0-0');
 	await settleWebVitals(page);
-});
-
-// Core Web Vitals of the harness page within the docs/principles.md §2.9 budgets.
-test.afterEach(async ({ page }) => {
-	expect(await webVitalsOverBudget(page)).toEqual([]);
 });
 
 test.describe('arrow-key roving focus', () => {
