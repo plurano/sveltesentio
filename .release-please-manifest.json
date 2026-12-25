@@ -1,6 +1,6 @@
 {
 	"packages/core": "0.7.0",
-	"packages/ui": "0.10.0",
+	"packages/ui": "0.10.1",
 	"packages/query": "0.6.0",
 	"packages/forms": "0.6.0",
 	"packages/i18n": "0.6.1",
