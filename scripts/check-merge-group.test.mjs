@@ -44,13 +44,16 @@ function conditionHolds(job) {
 	return job.if === FULL_RUN && neededJobs(job).includes('detect-changes');
 }
 
-/** Whether a job runs there; one skipped job also skips each job that needs it, bar `always()`. */
+/**
+ * Whether a job runs there. A skipped job skips the whole chain that needs it, also past a job
+ * with `always()`: only the job's own `always()` stops that.
+ */
 function runsThere({ job, doc }) {
+	if (job.if === 'always()') return true;
 	const queue = [job];
 	const seen = new Set();
 	for (let i = 0; i < queue.length; i++) {
 		if (!conditionHolds(queue[i])) return false;
-		if (queue[i].if === 'always()') continue;
 		for (const id of neededJobs(queue[i])) {
 			if (seen.has(id)) continue;
 			if (!Object.hasOwn(doc.jobs, id)) return false;
@@ -153,6 +156,9 @@ describe('required checks on the merge queue', () => {
 		assert.deepEqual(await missingFrom(both, extra({ needs: ['middle'] })), ['Extra']);
 		assert.deepEqual(await missingFrom(both, extra({ needs: 'absent' })), ['Extra']);
 		assert.deepEqual(await missingFrom(both, extra({ needs: ['middle'], if: 'always()' })), []);
+		const chain = extra({ needs: 'middle' });
+		chain.middle.if = 'always()';
+		assert.deepEqual(await missingFrom(both, chain), ['Extra']);
 	});
 
 	it('negative: accepts the change detection condition only on a job that needs it', async () => {
@@ -180,6 +186,21 @@ describe('required checks on the merge queue', () => {
 		assert.deepEqual(await missing({}, { if: false }), ['Extra / Build']);
 		const condition = "github.event_name == 'pull_request'";
 		assert.deepEqual(await missing({ if: condition }, {}), ['Extra / Build']);
+	});
+
+	it('negative: names a check that one of two jobs with its name skips', async () => {
+		const both = ['pull_request', 'merge_group'];
+		const jobs = { runs: job('Extra'), skips: { ...job('Extra'), if: false } };
+		assert.deepEqual(await missingFrom(both, jobs), ['Extra']);
+	});
+
+	it('boundary: matches a remote workflow by a full check name only', async () => {
+		const uses = 'plurano/horistes/.github/workflows/licence.yml@' + 'a'.repeat(40);
+		const jobs = { call: { name: 'Extra', uses } };
+		assert.deepEqual(await missingFrom('merge_group', jobs, 'Extra / Build'), ['Extra / Build']);
+		const both = ['pull_request', 'merge_group'];
+		assert.deepEqual(await missingFrom(both, jobs, 'Extra / Build'), []);
+		assert.deepEqual(await missingFrom(both, jobs, 'Extra / '), ['Extra / ']);
 	});
 
 	it('boundary: ignores an optional matrix job that shares only a name prefix', async () => {
