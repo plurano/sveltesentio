@@ -1,8 +1,8 @@
 // Core Web Vitals inside the Playwright end-to-end suites of auth, media and
-// shell (docs/principles.md §2.9). Each spec extends `test` with
-// `webVitalsFixtures` (which installs web-vitals before the test and checks
-// `webVitalsOverBudget` after it) and calls `settleWebVitals` once the page has
-// loaded and before the first interaction.
+// shell (docs/principles.md §2.9). A spec that checks the budgets
+// uses a `test` extended with `webVitalsFixtures` (which installs web-vitals
+// before the test and checks `webVitalsOverBudget` after it) and calls
+// `settleWebVitals` once the page has loaded and before the first interaction.
 //
 // web-vitals runs in the page as its UMD build: an init script is a classic
 // script, and the UMD build defines the `webVitals` global there. Every metric
