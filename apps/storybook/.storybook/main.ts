@@ -27,6 +27,8 @@ function pluginName(plugin: unknown): string | undefined {
 
 const config: StorybookConfig = {
 	stories: ['../../../packages/*/src/**/*.stories.@(svelte|ts)'],
+	// Media for the player stories, shared with the end-to-end tests of that package.
+	staticDirs: [{ from: '../../../packages/media/e2e/app/public/media', to: '/media' }],
 	addons: ['@storybook/addon-a11y', '@storybook/addon-svelte-csf', '@storybook/addon-vitest'],
 	framework: {
 		name: '@storybook/svelte-vite',

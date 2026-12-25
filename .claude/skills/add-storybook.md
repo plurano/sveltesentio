@@ -50,7 +50,7 @@ no per-package config. Stories are EXCLUDED from the npm tarball via
   `exportName="Pascal"` (the auto-derived export must be a valid JS identifier).
 - A component with required **snippet** props needs a `<Story>` body that renders
   it with the snippet wired (see `packages/ui` VirtualList).
-- A component depending on an **optional peer** (vidstack, embla, `@xyflow/svelte`)
+- A component depending on an **optional peer** (embla, `@xyflow/svelte`)
   must render its fallback path or use a tiny in-story stub — never hard-require
   the peer.
 - Add `"@storybook/addon-svelte-csf": "5.1.2"` to the package's `devDependencies`.

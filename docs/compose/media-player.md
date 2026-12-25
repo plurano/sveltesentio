@@ -1,322 +1,308 @@
-# Media player — Vidstack `@next` + `hls.js`
+# Media player: `<Player>` on Video.js 10
 
-`@sveltesentio/media/player` is a thin runes wrapper over Vidstack per
-[ADR-0042](../adr/0042-vidstack-next-hls.md). Ships: a11y-defaulted
-`<MediaPlayer>` with captions / keyboard controls / HLS auto-load.
+`<Player>` from `@sveltesentio/media/player/component` plays video, audio and live streams. It renders the [Video.js 10](https://videojs.org) web components from `@videojs/html` and adds three rules: video needs captions or an explicit opt-out, autoplay is off unless you ask for it, and every player has an accessible name.
 
-**Critical gotcha.** npm `vidstack@latest` points to the **legacy 0.6.x
-line** (pre-Svelte-5). The Svelte 5-compatible build is under the
-`@next` dist-tag — currently `1.12.13`. Installing `vidstack` without
-the specifier ships the legacy build and blocks runes. ADR-0042 makes
-this explicit.
+[ADR-0061](../adr/0061-videojs-10-media-player.md) records the choice. Upgrading from an earlier `<Player>`? See the [migration page](../migrations/vidstack-to-videojs-10.md).
 
 ## Install
 
 ```bash
-pnpm add vidstack@next hls.js
+pnpm add @sveltesentio/media @videojs/html
 ```
 
-Or pin the range explicitly:
-
-```json
-{
-  "dependencies": {
-    "vidstack": ">=1.12 <2",
-    "hls.js": "^1.6.16"
-  }
-}
-```
-
-`@sveltesentio/media/player` re-exports Vidstack with the pin applied.
-Consumers who use the wrapper don't touch the dist-tag directly.
-
-Safari has native HLS — `hls.js` is dynamically imported only on
-non-Safari, so the 60 KB gzipped cost is off Safari bundles.
+`@videojs/html` is an optional peer dependency because the image, carousel and headless helpers work without it. `<Player>` needs it.
 
 ## Minimal usage
 
 ```svelte
 <script lang="ts">
-  import { MediaPlayer } from '@sveltesentio/media/player';
+  import Player from '@sveltesentio/media/player/component';
 </script>
 
-<MediaPlayer
-  src="https://cdn.example.com/video.m3u8"
-  poster="https://cdn.example.com/poster.jpg"
+<Player
+  src="https://cdn.example.com/talk.m3u8"
   title="How sveltesentio handles media"
-  viewType="video"
-/>
-```
-
-The wrapper accepts `src` as:
-
-- HLS manifest (`.m3u8`) — Vidstack auto-detects and loads `hls.js`.
-- DASH manifest (`.mpd`) — requires `dash.js` (separate opt-in; not
-  bundled).
-- Progressive MP4 — no extra dep.
-- Source array for multi-bitrate / codec fallback.
-
-## Multi-source + codec fallback
-
-```svelte
-<MediaPlayer
-  src={[
-    { src: 'video.av1.mp4', type: 'video/mp4; codecs=av01.0.05M.08' },
-    { src: 'video.h265.mp4', type: 'video/mp4; codecs=hvc1.1.6.L93.B0' },
-    { src: 'video.h264.mp4', type: 'video/mp4; codecs=avc1.64001F' },
+  poster="https://cdn.example.com/talk.jpg"
+  tracks={[
+    { src: '/talk.en.vtt', kind: 'captions', srclang: 'en', label: 'English', default: true },
   ]}
-  title="Demo reel"
 />
 ```
 
-Browser picks the first playable. HEVC (`hvc1`) is opt-in — don't
-default to it; ~30% of browsers fail.
+After mount, the browser loads the Video.js modules this source needs and the Compat skin takes over. Until then, and if they fail to load:
 
-## Accessibility defaults
+- **Files** play with the native controls that the server rendered.
+- **HLS** shows an empty box of the final size, because the engine is one of those modules.
 
-The wrapper wires (from Vidstack, not re-implemented):
+| Prop          | Default     | Meaning                                                           |
+| ------------- | ----------- | ----------------------------------------------------------------- |
+| `src`         | required    | Media URL                                                         |
+| `title`       | required    | Accessible name, and the title in the skin                        |
+| `type`        | from `src`  | MIME type, for URLs without a file extension                      |
+| `viewType`    | `video`     | `video` or `audio`                                                |
+| `streamType`  | `on-demand` | `live` shows the live controls                                    |
+| `tracks`      | none        | WebVTT tracks; required for video, `[]` opts out                  |
+| `hlsElement`  | built in    | Another HLS element, see [below](#mpeg-ts-and-aes-128-streams)    |
+| `poster`      | none        | Poster image, video only                                          |
+| `crossorigin` | none        | `anonymous` or `use-credentials`                                  |
+| `autoplay`    | `false`     | Starts muted, because browsers block sound without a gesture      |
+| `player`      | bindable    | The Video.js element, see [state and actions](#state-and-actions) |
 
-| Feature              | How                                                                                    |
-| -------------------- | -------------------------------------------------------------------------------------- |
-| Captions / subtitles | `<track kind="captions" src="…" srclang="en" label="English">` — default on if present |
-| Keyboard controls    | Space/K play-pause, ← → seek, ↑ ↓ volume, F fullscreen, M mute                         |
-| Focus ring           | Vidstack's focus styling bound to sveltesentio tokens via CSS var bridge               |
-| SR announcements     | `aria-label` on every control; live region for buffering                               |
-| Reduced motion       | Vidstack respects `prefers-reduced-motion` for chrome animations                       |
+## Sources
 
-Required props for WCAG 1.2.x:
+| Source                          | Plays in `<Player>`                                             |
+| ------------------------------- | --------------------------------------------------------------- |
+| MP4, WebM, MP3 and other files  | Yes, when the browser decodes them                              |
+| HLS with fMP4 (CMAF) segments   | Yes, with H.264 or HEVC video                                   |
+| HLS with MPEG-TS or AES-128     | With `hlsElement="hlsjs-video"`                                 |
+| HLS without a `.m3u8` extension | Yes, with `type="application/vnd.apple.mpegurl"`                |
+| DASH, YouTube, Vimeo            | No, throws a `ProblemError`; compose the elements from Video.js |
 
-- `title` — always.
-- Captions track — required for prerecorded speech (1.2.2 AA).
-- `aria-describedby` to a description transcript — required for
-  prerecorded media alternative (1.2.3 AA).
+`type` decides first, then the file extension, then the host. A file on the domain of a streaming service therefore plays as a file.
 
-```svelte
-<MediaPlayer src="video.m3u8" title="Q1 all-hands" aria-describedby="transcript">
-  <track kind="captions" src="q1.vtt" srclang="en" label="English" default />
-  <track kind="descriptions" src="q1.ad.vtt" srclang="en" label="Audio description" />
-</MediaPlayer>
-<div id="transcript" class="sr-only">[full transcript…]</div>
+HLS uses the engine built into `@videojs/html`, in every supported browser. It does not need `hls.js`. The built-in engine does not play VP9 or AV1 in HLS, MPEG-TS segments, raw AAC segments or segments encrypted with AES-128, and it skips the partial segments of low-latency HLS.
+
+### MPEG-TS and AES-128 streams
+
+For MPEG-TS, repackaging to fMP4 is the better fix. AES-128 streams stay encrypted after that, so they always need the `hls.js` adapter:
+
+```bash
+pnpm add @videojs/hlsjs-video
 ```
 
-## Token bridging
+```svelte
+<script lang="ts">
+  import '@videojs/html/media/hlsjs-video';
+  import Player from '@sveltesentio/media/player/component';
+</script>
 
-Vidstack ships CSS custom properties (`--media-focus-ring`,
-`--media-controls-color`, etc). Bridge to sveltesentio oklch tokens in
-`@sveltesentio/media/player/player.css`:
+<Player src="/legacy/index.m3u8" title="Archive" tracks={[]} hlsElement="hlsjs-video" />
+```
+
+The import registers the element. Without it, `<Player>` logs a warning and the stream does not play.
+
+### Protected content
+
+License servers do not fit in a URL, so `<Player>` does not take them. Compose the elements yourself: [video-streaming.md](video-streaming.md#reference--player-with-hls--drm).
+
+## Accessibility and captions
+
+The skin supplies labelled controls, focus styles, menus, status announcements and an error dialog. Labels follow the nearest `lang` attribute.
+
+| Key                       | Action                                               |
+| ------------------------- | ---------------------------------------------------- |
+| Space, K                  | Play or pause                                        |
+| M                         | Mute                                                 |
+| Up, Down                  | Volume                                               |
+| Left, Right, J, L         | Seek 10 seconds; not in live skins                   |
+| Home, End, 0 to 9         | Jump; not in live skins                              |
+| <kbd><</kbd> <kbd>></kbd> | Speed; not in live skins                             |
+| F, C, I                   | Fullscreen, captions, picture-in-picture; video only |
+
+Shortcuts work while focus is inside the player.
+
+What stays your job:
+
+- **Captions (WCAG 1.2.2)**: supply a `captions` track for recorded speech. Use `tracks={[]}` only for video without speech.
+- **Audio**: audio players do not show captions. Put a transcript next to the player.
+- **Audio description (WCAG 1.2.5)**: ship a described version, or a described audio track in the stream.
+
+Captions must be WebVTT. Convert SRT and SSA files first. Tracks on another origin need CORS headers and the `crossorigin` prop.
+
+### Chapters and thumbnails
+
+Both use `tracks`, and both need `default`:
+
+```ts
+const tracks = [
+  { src: '/talk.en.vtt', kind: 'captions', srclang: 'en', label: 'English' },
+  { src: '/chapters.vtt', kind: 'chapters', srclang: 'en', default: true },
+  { src: '/thumbnails.vtt', kind: 'metadata', label: 'thumbnails', default: true },
+];
+```
+
+Chapters divide the time slider. There is no chapters menu yet.
+
+## Theming
+
+Set the variables on any ancestor and use your tokens, not hex colours (see [theming.md](theming.md)):
 
 ```css
-media-player {
-  --media-focus-ring: oklch(var(--color-ring));
-  --media-controls-color: oklch(var(--color-fg));
-  --media-controls-bg: oklch(var(--color-bg) / 0.85);
-  --media-slider-track-fill: oklch(var(--color-accent));
+.lesson {
+  --media-accent-color: var(--color-primary);
+  --media-accent-text-color: var(--color-primary-foreground);
+  --media-border-radius: var(--radius-lg);
+  --ssentio-player-aspect-ratio: 4 / 3;
 }
 ```
 
-Never hex-code — theming stays consistent across preset switches
-(see [theming.md](theming.md)).
+- `--ssentio-player-aspect-ratio` reserves the video box before the modules load. The default is `16 / 9`.
+- `--ssentio-player-scale-unit` sizes the controls. The default is `1.25rem`. Below `1.2rem` the time slider is smaller than the 24 px target WCAG 2.2 asks for.
+- `--media-font-family`, `--media-border-color`, `--media-object-fit` and `--media-object-position` come from Video.js.
+- Style captions with `::cue`.
+- Audio skins follow the CSS `color-scheme`.
 
-## Layouts
-
-Vidstack ships two layouts: `default` (video) and `audio`. The
-wrapper maps to `viewType`:
-
-```svelte
-<MediaPlayer viewType="video" … />
-<!-- chrome: play, scrubber, vol, fullscreen, captions -->
-<MediaPlayer viewType="audio" … />
-<!-- chrome: play, scrubber, vol, time -->
-```
-
-For custom chrome, drop to Vidstack primitives directly:
+## Live streams
 
 ```svelte
-<script lang="ts">
-  import { MediaPlayer, MediaProvider, MediaPlayButton } from 'vidstack';
-</script>
-
-<MediaPlayer src="…">
-  <MediaProvider />
-  <div class="custom-chrome">
-    <MediaPlayButton aria-label="Play" />
-    <!-- … -->
-  </div>
-</MediaPlayer>
+<Player src="/live/index.m3u8" title="Town hall" streamType="live" {tracks} />
 ```
 
-At that point you've opted out of the wrapper — the wrapper re-
-implements defaults so you don't have to. Keep custom chrome minimal.
+The live skin has a live button that jumps to the live edge. It has no time slider and no speed menu.
 
-## Live streaming
+## State and actions
 
-HLS live streams are supported; Vidstack exposes `isLive` via the
-store:
+`bind:player` gives the Video.js element once its modules are loaded. Its `store` holds the state and the actions:
 
 ```svelte
 <script lang="ts">
-  import { MediaPlayer, useMediaStore } from '@sveltesentio/media/player';
+  import type { ComponentProps } from 'svelte';
+  import Player from '@sveltesentio/media/player/component';
 
-  let playerRef: MediaPlayer;
-  const store = $derived(playerRef ? useMediaStore(playerRef) : null);
+  let player = $state<ComponentProps<typeof Player>['player']>();
+  let paused = $state(true);
+
+  $effect(() => {
+    const store = player?.store;
+    return store?.subscribe(() => {
+      paused = store.state.paused;
+    });
+  });
 </script>
 
-<MediaPlayer bind:this={playerRef} src="live.m3u8" streamType="live" />
-
-{#if store?.isLive}
-  <span role="status" aria-live="polite" class="text-danger">● LIVE</span>
-{/if}
+<Player src="/clip.mp4" title="Clip" tracks={[]} bind:player />
+<p>{paused ? 'Paused' : 'Playing'}</p>
 ```
 
-`streamType="live"` disables DVR seeking; `streamType="ll-live"` for
-low-latency HLS (requires compatible origin).
+Actions such as `store.state.play()` and `store.state.seek(30)` throw until `store.target` is set.
 
-## Quality / bitrate UX
+### Remember preferences
 
-Vidstack's default quality menu reads from HLS variants. For adaptive
-bitrate (default), leave the menu on. For manual pin:
-
-```svelte
-<MediaPlayer src="video.m3u8" onqualitychange={(e) => console.warn('quality', e.detail.height)} />
-```
-
-Never hide the quality menu — accessibility guidance (1.4.8: user
-control of presentation). Respect `prefers-reduced-data` by
-defaulting to the lowest ladder:
+Video.js 10 does not save volume, captions or quality. This saves the volume:
 
 ```ts
-if (matchMedia('(prefers-reduced-data: reduce)').matches) {
-  player.qualities.selected = player.qualities.at(0);
+// src/lib/remember-volume.ts
+import { selectVolume, type VideoPlayerStore } from '@videojs/html';
+
+const KEY = 'player-volume';
+
+function read(): { volume: number; muted: boolean } | undefined {
+  try {
+    const value = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    return Number.isFinite(value?.volume) && typeof value?.muted === 'boolean' ? value : undefined;
+  } catch {
+    return undefined; // Storage is blocked or holds something else.
+  }
+}
+
+/** Restore the volume once, then save every change. Returns the cleanup. */
+export function rememberVolume(store: VideoPlayerStore): () => void {
+  let last = read();
+  let restored = false;
+
+  const sync = () => {
+    if (!store.target) return; // Actions throw before the media is attached.
+    const current = selectVolume(store.state);
+    if (!current) return;
+    if (!restored) {
+      restored = true;
+      if (last) {
+        current.setVolume(last.volume);
+        if (last.muted) current.setMuted(true); // After setVolume, which unmutes.
+        return;
+      }
+    }
+    if (current.volume === last?.volume && current.muted === last.muted) return;
+    last = { volume: current.volume, muted: current.muted };
+    try {
+      localStorage.setItem(KEY, JSON.stringify(last));
+    } catch {
+      // Storage is blocked; playback goes on.
+    }
+  };
+
+  sync();
+  return store.subscribe(sync);
 }
 ```
 
-## Fullscreen + Picture-in-Picture
+Call it from an effect: `$effect(() => (player ? rememberVolume(player.store) : undefined))`. Do not combine it with `autoplay`: a restored volume unmutes the player and the browser then blocks playback.
 
-Both are user-gesture-gated by the browser. Wrapper wires the buttons;
-consumers don't need to handle permissions.
+Captions and quality follow the same pattern:
 
-iOS Safari restrictions:
-
-- Inline playback requires `playsinline` — wrapper sets this by
-  default.
-- Fullscreen on iOS uses native `webkit-playsinline` instead of
-  Fullscreen API — Vidstack handles both paths.
-
-## PWA / service worker caching
-
-Don't SW-cache full videos — storage hostile on mobile. Cache the
-poster + manifest + first segment (for warm-start); let the CDN
-handle the rest.
+- **Captions**: save the language of the showing track, or `off`. Leave `default` off your tracks. To restore, wait for the tracks, then look up the id: `selectSubtitlesTrack` takes a track id, or `null` for off, and ignores an unknown id.
+- **Quality**: save `auto` or the resolution, never the rendition id, which differs per stream. Look up the rendition with that resolution in `videoRenditionList` and pass its id, or `auto`, to `selectVideoRendition`.
 
 ```ts
-// sw.ts
-registerRoute(
-  ({ url }) => /\.(m3u8|vtt|jpg|png|webp)$/.test(url.pathname),
-  new CacheFirst({
-    cacheName: 'media-meta',
-    plugins: [new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 * 7 })],
-  }),
+import { selectTextTrack, type VideoPlayerStore } from '@videojs/html';
+
+/** Show the captions in this language. False while no such track has arrived. */
+export function showCaptions(store: VideoPlayerStore, language: string): boolean {
+  const text = selectTextTrack(store.state);
+  const track = text?.textTrackList.find(
+    ({ kind, language: tag }) => (kind === 'captions' || kind === 'subtitles') && tag === language,
+  );
+  if (track) text?.selectSubtitlesTrack(track.id);
+  return track !== undefined;
+}
+```
+
+## Lock screen metadata
+
+```ts
+import { buildMediaSessionMetadata } from '@sveltesentio/media/player';
+
+navigator.mediaSession.metadata = new MediaMetadata(
+  buildMediaSessionMetadata({ title: 'Episode 4', artist: 'The Show', artwork }),
 );
 ```
 
-Segment files (`.ts` / `.m4s`) cache-control is on the origin. See
-ADR-0028 (vite-pwa) for SW setup.
+## Content Security Policy
 
-## Analytics
+| Directive     | Needs                                           |
+| ------------- | ----------------------------------------------- |
+| `media-src`   | Your media origin, and `blob:` for HLS          |
+| `connect-src` | The origin of playlists, segments and captions  |
+| `img-src`     | The origin of posters and thumbnails            |
+| `style-src`   | `'unsafe-inline'`, for the skin                 |
+| `worker-src`  | `blob:`, only with `hlsjs-video`                |
+| `script-src`  | `https://www.gstatic.com`, only for Google Cast |
 
-Vidstack exposes play / pause / ended / progress events. Wire once,
-not per-player:
+## Loading
 
-```svelte
-<script lang="ts">
-  import { track } from '#lib/telemetry.js';
-
-  function onplay(e: Event) {
-    track('media.play', { src: (e.target as any).src });
-  }
-</script>
-
-<MediaPlayer src="…" {onplay} />
-```
-
-Respect Do Not Track:
-
-```ts
-if (navigator.doNotTrack === '1') return;
-```
+Video.js modules load after mount, and only those the source needs. Set `poster` for video: it paints before those modules arrive, and without it the largest paint waits for the first video frame. On pages with many players, mount each `<Player>` when it scrolls into view. Do not cache whole videos in a service worker; cache posters and captions, and leave segments to the CDN.
 
 ## Testing
 
+jsdom has no media playback, so test it in a real browser. Wait for the skin, then use its labels:
+
 ```ts
-import { render } from '@testing-library/svelte';
-import { axe } from '@sveltesentio/testing/axe';
-import { MediaPlayer } from '@sveltesentio/media/player';
+import { expect, test } from '@playwright/test';
 
-test('MediaPlayer is axe-clean', async () => {
-  const { container } = render(MediaPlayer, {
-    props: { src: 'test.mp4', title: 'Test' },
-  });
-  expect(await axe(container)).toHaveNoViolations();
-});
-
-test('keyboard Space toggles play', async () => {
-  const { container, getByLabelText } = render(MediaPlayer, {
-    props: { src: 'test.mp4', title: 'T' },
-  });
-  const player = container.querySelector('media-player')!;
-  player.focus();
-  await userEvent.keyboard(' ');
-  expect(getByLabelText(/pause/i)).toBeInTheDocument();
+test('plays from the keyboard', async ({ page }) => {
+  await page.goto('/lesson/1');
+  await page.getByRole('group', { name: 'Media player' }).focus();
+  await page.keyboard.press('k');
+  await expect
+    .poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused))
+    .toBe(false);
 });
 ```
 
-Playwright: use a short local fixture clip (≤1 s WebM) to keep runs
-fast. Don't hit live CDNs in tests.
-
-## Bundle footprint
-
-| Piece                                | gzipped |
-| ------------------------------------ | ------- |
-| Vidstack core + default layout       | ~45 KB  |
-| `hls.js` (dyn-imported non-Safari)   | ~60 KB  |
-| `@sveltesentio/media/player` wrapper | <2 KB   |
-
-Lazy-load for pages that don't always play media:
-
-```svelte
-<script lang="ts">
-  import { onMount } from 'svelte';
-  let MediaPlayer = $state<any>(null);
-  onMount(async () => {
-    ({ MediaPlayer } = await import('@sveltesentio/media/player'));
-  });
-</script>
-
-{#if MediaPlayer}<MediaPlayer src="…" title="…" />{/if}
-```
+Use a short local clip, not a public CDN. The suite in `packages/media/e2e/` covers files, HLS, captions, keyboard and axe checks.
 
 ## Anti-patterns
 
-- **`pnpm add vidstack`** — installs legacy 0.6.x. Always `@next` or
-  pin `>=1.12 <2`.
-- **Hex-coded player colors.** Breaks theming. Bridge via oklch
-  tokens.
-- **No captions track on prerecorded speech.** WCAG 1.2.2 AA fail.
-- **Hiding the quality menu.** User-control-of-presentation fail.
-- **Full video SW caching.** Storage hostile on mobile; CDN
-  responsibility.
-- **HEVC default.** ~30% failure rate. Keep as last-ladder fallback.
-- **Tracking without DNT check.** Privacy + likely GDPR violation.
-- **Running HLS manifests through `fetch` before playback.** Vidstack
-  handles CORS + byte-range. Don't pre-fetch.
+- **`tracks={[]}` on video with speech.** It silences the check and fails WCAG 1.2.2.
+- **Autoplay with sound.** Browsers block it.
+- **Copying the skin to change a colour.** Use the variables.
+- **Hiding the captions or quality menu.** Viewers need both.
+- **Sending play events without consent.** They are personal data once tied to a user.
 
 ## References
 
-- ADR-0042 — Vidstack `@next` pin + `hls.js@^1.6`.
-- [theming.md](theming.md) — oklch token bridge.
-- [a11y-audit-runbook.md](a11y-audit-runbook.md) — manual pass for
-  WCAG 1.2.x captions / audio description.
-- Vidstack docs: <https://vidstack.io/docs>.
-- hls.js: <https://github.com/video-dev/hls.js>.
-- WCAG 1.2 (time-based media):
-  <https://www.w3.org/WAI/WCAG22/Understanding/time-based-media>.
+- [ADR-0061](../adr/0061-videojs-10-media-player.md): the decision and the known gaps.
+- [video-streaming.md](video-streaming.md): signed manifests, DRM and playback telemetry.
+- [a11y-audit-runbook.md](a11y-audit-runbook.md): the manual pass for captions and audio description.
+- [Video.js 10 documentation](https://videojs.org/docs/framework/html).
+- [WCAG 1.2, time-based media](https://www.w3.org/WAI/WCAG22/Understanding/time-based-media).

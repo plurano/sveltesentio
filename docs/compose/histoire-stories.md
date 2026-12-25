@@ -247,7 +247,7 @@ reviewers see all combinations at once in the sidebar.
 
 A component with required **snippet** props needs a `<Story>` body that
 renders it with the snippet wired. A component depending on an **optional
-peer** (vidstack, embla, `@xyflow/svelte`) must render its fallback path or
+peer** (embla, `@xyflow/svelte`) must render its fallback path or
 a tiny in-story stub — never hard-require the peer.
 
 ## Performance — scale the story tree

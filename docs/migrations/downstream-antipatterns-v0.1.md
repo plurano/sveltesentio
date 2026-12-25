@@ -20,7 +20,7 @@
 | MFA challenge detected by substring-matching error message (`error.message.includes('mfa')`) | **security**    | `.workingdir/research/deepread-revenge.md` — auth MFA flow              | ADR-0036 (structured MFA codes)              | Parse Golusoris `ProblemError` via ADR-0019 middleware; switch on `error.type === 'urn:golusoris:auth:mfa_required'`; render `<MfaChallenge>` from `@sveltesentio/auth`.                     |
 | `marked.parse()` without DOMPurify on user content                                           | **security**    | `.workingdir/research/deepread-revenge.md` — comments/notes render path | ADR-0026 (`ui/markdown` with DOMPurify sink) | Replace direct `marked.parse()` calls with `<Markdown source={value} />` from `@sveltesentio/ui/markdown`; remove the raw `marked` import from components.                                   |
 | `mode-watcher@0.5.x` pinned (pre-runes, pre-Svelte-5)                                        | **correctness** | `package.json` — `mode-watcher` devDep                                  | ADR-0030 (mode-watcher ≥1.1)                 | `pnpm up mode-watcher@^1.1`; audit any `ModeWatcher` component props that changed between 0.5 and 1.1 (renamed slots, new `track` option).                                                   |
-| `vidstack@latest` (legacy 0.6.15) in package.json if present                                 | **correctness** | registry vs. project pin check                                          | ADR-0042 (Vidstack `@next`)                  | `pnpm rm vidstack && pnpm add vidstack@next`; verify no imports from the old `@vidstack/player` scope.                                                                                       |
+| `vidstack` in package.json (deprecated on npm)                                               | **correctness** | registry vs. project pin check                                          | ADR-0061 (Video.js 10)                       | `pnpm rm vidstack && pnpm add @videojs/html`; follow [vidstack-to-videojs-10.md](vidstack-to-videojs-10.md).                                                                                 |
 | `zod@^3.24.0` floor (divergent from the framework's Zod 4)                                   | **correctness** | `.workingdir/research/deepread-revenge.md` — deps                       | ADR-0001 (Zod v4 floor)                      | `pnpm up zod@^4`; run the Zod v3→v4 codemod (see upstream Zod migration guide); rerun type-check.                                                                                            |
 
 ## arca
@@ -49,7 +49,7 @@ No security / correctness antipatterns identified in pass 1. Lurkarr is the near
 
 Run this checklist per downstream repo before pulling any `@sveltesentio/*` v0.1 dep:
 
-1. `pnpm outdated mode-watcher @lucide/svelte zod vidstack` — verify versions match ADR floors.
+1. `pnpm outdated mode-watcher @lucide/svelte zod @videojs/html` — verify versions match ADR floors.
 2. `grep -rn 'localStorage.setItem.*\(token\|session\|refresh\)' src/` — should be empty.
 3. `grep -rn 'marked\.parse' src/` — only allowed inside `@sveltesentio/ui/markdown` itself.
 4. `grep -rn 'cmdk-sv' .` — package should not appear; migrate to `bits-ui` Command per ADR-0025.

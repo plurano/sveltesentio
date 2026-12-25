@@ -1,6 +1,6 @@
 # ADR-0042: Vidstack `@next` (1.12.13) + `hls.js@^1.6` for media player
 
-- **Status**: Accepted
+- **Status**: Superseded by [ADR-0061](0061-videojs-10-media-player.md)
 - **Date**: 2026-04-17
 - **Deciders**: @lusoris (user), research agent
 - **D-row**: D110 + D111 in `.workingdir/research/decisions-needed.md`

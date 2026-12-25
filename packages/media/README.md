@@ -1,28 +1,47 @@
 # @sveltesentio/media
 
-> Headless media-player logic + responsive-image builders for media-server UIs
+> Video, audio and live player on Video.js 10, responsive images and a carousel for Svelte 5
 
 Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable SvelteKit framework.
 
 ## Status
 
-v0.4.1 — full surface shipped. The pure logic for HLS rendition selection,
-OS media-session metadata, a play/pause/quality state machine, a
-bring-your-own-`hls.js` attachment seam, and responsive-image `srcset` / `sizes`
-builders all ship and are unit-tested. On top of that, the a11y `<Player>` UI
-shell, the responsive blur-up `<Image>`, and the preset-aware `<Carousel>` all
-ship, backed by a Playwright e2e harness.
+Everything listed below ships and is tested. `<Player>` renders the
+[Video.js 10](https://videojs.org) web components with captions, autoplay and
+naming rules on top. Playwright runs its playback, captions, keyboard and
+accessibility tests in Chromium, Firefox and WebKit.
+
+Upgrading from a version with other controls? Follow the
+[migration page](../../docs/migrations/vidstack-to-videojs-10.md).
 
 ## Install
 
 ```bash
 pnpm add @sveltesentio/media
-# optional, only if you drive adaptive HLS yourself:
+# for <Player>:
+pnpm add @videojs/html
+# for createHlsAttachment with your own hls.js:
 pnpm add hls.js
+# for <Carousel>:
+pnpm add embla-carousel-svelte
 ```
 
-`hls.js` is an **optional** peer — nothing in this package imports it. You
-inject its constructor at the `createHlsAttachment` seam.
+## Quick start
+
+```svelte
+<script lang="ts">
+  import Player from '@sveltesentio/media/player/component';
+</script>
+
+<Player
+  src="/talk.m3u8"
+  title="Opening talk"
+  tracks={[{ src: '/talk.en.vtt', kind: 'captions', srclang: 'en', label: 'English' }]}
+/>
+```
+
+Sources, live streams, theming and state are covered in the
+[media player guide](../../docs/compose/media-player.md).
 
 ## Sub-exports
 
@@ -30,17 +49,17 @@ Each feature splits into a logic entry point and a `/component` entry point, so
 the pure functions stay testable in Node and a consumer can take the logic
 without pulling a Svelte component.
 
-| Import                                   | What                                                                                                                                                      |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@sveltesentio/media`                    | The re-export surface for everything below                                                                                                                |
-| `@sveltesentio/media/player`             | `pickRendition`, `buildMediaSessionMetadata` — HLS rendition selection and Media Session metadata                                                         |
-| `@sveltesentio/media/player/component`   | `<Player>`                                                                                                                                                |
-| `@sveltesentio/media/player/controls`    | `actionForKey`, `applyTransportAction`, `formatMediaTime`, `clampVolume`, `assertCaptionsContract` — keyboard transport mapping and the captions contract |
-| `@sveltesentio/media/image`              | `buildSrcSet`, `buildSrcSetCandidates`, `buildSizes` — responsive `srcset` / `sizes` construction                                                         |
-| `@sveltesentio/media/image/component`    | `<Image>`                                                                                                                                                 |
-| `@sveltesentio/media/image/lqip`         | `buildPlaceholderStyle`, `resolveAspectRatio`, `imageLoadingAttrs` — low-quality placeholder and loading-priority attributes                              |
-| `@sveltesentio/media/carousel`           | `buildCarouselOptions`, `navButtonTargetPx`, `carouselPrefersReducedMotion` — Embla options with the reduced-motion and target-size defaults applied      |
-| `@sveltesentio/media/carousel/component` | `<Carousel>`                                                                                                                                              |
+| Import                                   | What                                                                                                                                                 |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@sveltesentio/media`                    | The re-export surface for everything below                                                                                                           |
+| `@sveltesentio/media/player`             | `pickRendition`, `buildMediaSessionMetadata` — HLS rendition selection and Media Session metadata                                                    |
+| `@sveltesentio/media/player/component`   | `<Player>` for files, HLS and live streams                                                                                                           |
+| `@sveltesentio/media/player/controls`    | `assertCaptionsContract`, `formatMediaTime` — the captions contract and time labels                                                                  |
+| `@sveltesentio/media/image`              | `buildSrcSet`, `buildSrcSetCandidates`, `buildSizes` — responsive `srcset` / `sizes` construction                                                    |
+| `@sveltesentio/media/image/component`    | `<Image>`                                                                                                                                            |
+| `@sveltesentio/media/image/lqip`         | `buildPlaceholderStyle`, `resolveAspectRatio`, `imageLoadingAttrs` — low-quality placeholder and loading-priority attributes                         |
+| `@sveltesentio/media/carousel`           | `buildCarouselOptions`, `navButtonTargetPx`, `carouselPrefersReducedMotion` — Embla options with the reduced-motion and target-size defaults applied |
+| `@sveltesentio/media/carousel/component` | `<Carousel>`                                                                                                                                         |
 
 ## `@sveltesentio/media/player`
 

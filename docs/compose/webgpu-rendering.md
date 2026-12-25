@@ -8,8 +8,8 @@
 > via `WebGPURenderer.compute()`, **render budget budgets** (frame
 > time + draw calls + memory) wired into the QoE collector from
 > [video-streaming.md](video-streaming.md). Per
-> [ADR-0042](../adr/0042-media-player-vidstack-hls.md) +
-> [ADR-0029](../adr/0029-pwa-safe-area-tailwind4.md) GPU surfaces are
+> [ADR-0061](../adr/0061-videojs-10-media-player.md) +
+> [ADR-0029](../adr/0029-tailwind4-safe-area-utilities.md) GPU surfaces are
 > **opt-in per app** — no consumer pays the threlte/three.js bundle
 > tax unless they import it.
 >
@@ -35,8 +35,8 @@
   alternate-text + reduced-motion gates
 - [safe-area.md](safe-area.md) — full-bleed canvas must respect
   notch + home indicator
-- [ADR-0042](../adr/0042-media-player-vidstack-hls.md) — media stack
-- [ADR-0044](../adr/0044-ai-on-device-transformers.md) — coexistence
+- [ADR-0061](../adr/0061-videojs-10-media-player.md) — media stack
+- [ADR-0044](../adr/0044-huggingface-transformers-on-device.md) — coexistence
   with on-device AI on the same GPU
 
 ## When to use what
@@ -508,9 +508,9 @@ gpu_quality_downgrades_per_session # how often the budget enforcer fired
 
 ## References
 
-- ADRs: [0042](../adr/0042-media-player-vidstack-hls.md),
-  [0044](../adr/0044-ai-on-device-transformers.md),
-  [0029](../adr/0029-pwa-safe-area-tailwind4.md)
+- ADRs: [0061](../adr/0061-videojs-10-media-player.md),
+  [0044](../adr/0044-huggingface-transformers-on-device.md),
+  [0029](../adr/0029-tailwind4-safe-area-utilities.md)
 - Sibling recipes: [media-player.md](media-player.md),
   [ai-in-browser-llm.md](ai-in-browser-llm.md),
   [pwa.md](pwa.md), [image-optimization.md](image-optimization.md),

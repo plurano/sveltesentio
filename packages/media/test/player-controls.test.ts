@@ -1,45 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ProblemError } from '@sveltesentio/core';
-import {
-	actionForKey,
-	assertCaptionsContract,
-	formatMediaTime,
-	clampVolume,
-	type MediaTrack,
-} from '../src/player-controls';
-
-describe('actionForKey', () => {
-	it('maps Space / k to toggle-play', () => {
-		expect(actionForKey({ key: ' ' })).toBe('toggle-play');
-		expect(actionForKey({ key: 'Spacebar' })).toBe('toggle-play');
-		expect(actionForKey({ key: 'k' })).toBe('toggle-play');
-		expect(actionForKey({ key: 'K' })).toBe('toggle-play');
-	});
-
-	it('maps arrow keys to seek / volume', () => {
-		expect(actionForKey({ key: 'ArrowLeft' })).toBe('seek-back');
-		expect(actionForKey({ key: 'ArrowRight' })).toBe('seek-forward');
-		expect(actionForKey({ key: 'ArrowUp' })).toBe('volume-up');
-		expect(actionForKey({ key: 'ArrowDown' })).toBe('volume-down');
-	});
-
-	it('maps m / f / c (case-insensitive)', () => {
-		expect(actionForKey({ key: 'M' })).toBe('toggle-mute');
-		expect(actionForKey({ key: 'f' })).toBe('toggle-fullscreen');
-		expect(actionForKey({ key: 'C' })).toBe('toggle-captions');
-	});
-
-	it('returns undefined for unmapped keys', () => {
-		expect(actionForKey({ key: 'Enter' })).toBeUndefined();
-		expect(actionForKey({ key: 'z' })).toBeUndefined();
-	});
-
-	it('ignores keys held with a modifier (no chord hijack)', () => {
-		expect(actionForKey({ key: ' ', ctrlKey: true })).toBeUndefined();
-		expect(actionForKey({ key: 'k', metaKey: true })).toBeUndefined();
-		expect(actionForKey({ key: 'f', altKey: true })).toBeUndefined();
-	});
-});
+import { assertCaptionsContract, formatMediaTime, type MediaTrack } from '../src/player-controls';
 
 describe('assertCaptionsContract', () => {
 	const captions: MediaTrack[] = [
@@ -93,24 +54,5 @@ describe('formatMediaTime', () => {
 
 	it('floors fractional seconds', () => {
 		expect(formatMediaTime(9.9)).toBe('0:09');
-	});
-});
-
-describe('clampVolume', () => {
-	it('clamps to the [0, 1] range', () => {
-		expect(clampVolume(0.5)).toBe(0.5);
-		expect(clampVolume(2)).toBe(1);
-		expect(clampVolume(-1)).toBe(0);
-	});
-
-	it('applies a step before clamping', () => {
-		expect(clampVolume(0.5, 0.1)).toBeCloseTo(0.6);
-		expect(clampVolume(0.95, 0.1)).toBe(1);
-		expect(clampVolume(0.05, -0.1)).toBe(0);
-	});
-
-	it('maps non-finite input to 0', () => {
-		expect(clampVolume(Number.NaN)).toBe(0);
-		expect(clampVolume(Number.NaN, 0.1)).toBe(0);
 	});
 });

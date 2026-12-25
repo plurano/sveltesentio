@@ -1,30 +1,16 @@
-import { test, expect, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
 	installWebVitals,
 	settleWebVitals,
 	webVitalsOverBudget,
 } from '../../../tools/e2e-vitals/web-vitals.ts';
+import { expectState, openPlayer, readState, region } from './player.ts';
 
-// Keyboard-shortcut playback, driving the SHIPPED `@sveltesentio/media` headless
-// helpers (`actionForKey` + `playbackReducer` + `clampVolume` + `formatMediaTime`)
-// in real chromium via real key events. The harness mounts a focusable `<video>`
-// and mirrors authoritative state onto `#player-root` `data-*`; these specs
-// assert the Vidstack-parity keyboard map (ADR-0042), not a mock.
-
-const ROOT = '#player-root';
-
-/** Press a key while the player has focus. */
-async function press(page: Page, key: string): Promise<void> {
-	await page.locator('#player').press(key);
-}
+// The real `<Player>` playing real media. Assertions read the Video.js store,
+// which reports what the media element confirmed, not what a control shows.
 
 test.beforeEach(async ({ page }) => {
 	await installWebVitals(page);
-	await page.goto('/');
-	// Harness seeds load→ready, so the player starts paused (not idle).
-	await expect(page.locator(ROOT)).toHaveAttribute('data-status', 'paused');
-	await settleWebVitals(page);
-	await page.locator('#player').focus();
 });
 
 // Core Web Vitals of the harness page within the docs/principles.md §2.9 budgets.
@@ -32,89 +18,142 @@ test.afterEach(async ({ page }) => {
 	expect(await webVitalsOverBudget(page)).toEqual([]);
 });
 
-test.describe('play / pause toggle', () => {
-	test('Space toggles play and pause', async ({ page }) => {
-		await press(page, 'Space');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-status', 'playing');
-		await press(page, 'Space');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-status', 'paused');
-	});
+for (const name of ['file', 'hls', 'hlsjs', 'audio']) {
+	test(`plays, seeks and pauses the ${name} source`, async ({ page }) => {
+		await openPlayer(page, `?case=${name}`);
+		await settleWebVitals(page);
+		await expectState(page, { paused: true, muted: false });
 
-	test('K is an alias for Space (Vidstack parity)', async ({ page }) => {
-		await press(page, 'k');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-status', 'playing');
-		await press(page, 'k');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-status', 'paused');
-	});
+		// Firefox reports an error for sound-only media with sound on a machine without an
+		// audio device, such as a CI runner. keyboard.spec.ts covers the sound controls.
+		if (name === 'audio') {
+			await region(page).press('m');
+			await expectState(page, { muted: true });
+		}
 
-	test('a held modifier is never hijacked (Ctrl+Space is a no-op)', async ({ page }) => {
-		await page.locator('#player').press('Control+Space');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-status', 'paused');
-	});
+		await region(page).getByRole('button', { name: 'Play', exact: true }).first().click();
+		await expect.poll(async () => (await readState(page)).currentTime).toBeGreaterThan(0.5);
+		await expectState(page, { paused: false });
 
-	test('an unmapped key does nothing', async ({ page }) => {
-		await press(page, 'Enter');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-status', 'paused');
+		// Half of 40 seconds, plus time to resume: WebKit's Linux media backend restarts by
+		// itself, without a play() call, when a pause lands while a seek is completing.
+		await region(page).press('5');
+		await expect.poll(async () => (await readState(page)).currentTime).toBeGreaterThan(20.5);
+
+		await region(page).press('k');
+		await expectState(page, { paused: true });
 	});
+}
+
+test('the player keeps the size of a native one in a parent that shrinks to fit', async ({
+	page,
+}) => {
+	await openPlayer(page, '?shrink');
+	await settleWebVitals(page);
+	const box = await page.locator('video-player > *').boundingBox();
+	expect(box).toMatchObject({ width: 300, height: 168.75 });
 });
 
-test.describe('seek', () => {
-	test('ArrowRight / ArrowLeft step the play-head by 10s', async ({ page }) => {
-		await press(page, 'ArrowRight');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-time', '10');
-		await press(page, 'ArrowRight');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-time', '20');
-		await press(page, 'ArrowLeft');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-time', '10');
+for (const name of ['autoplay', 'autoplay-hls']) {
+	test(`${name} starts muted`, async ({ page }) => {
+		await openPlayer(page, `?case=${name}`);
+		await settleWebVitals(page);
+		await expectState(page, { paused: false, muted: true });
 	});
+}
 
-	test('seeking before the start clamps to 0', async ({ page }) => {
-		await press(page, 'ArrowLeft');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-time', '0');
-	});
+test('a video player works after an audio player on the same page', async ({ page }) => {
+	await openPlayer(page, '?case=sequence');
+	await settleWebVitals(page);
+	await page.getByRole('button', { name: 'Next' }).click();
+	await expect(page.locator('video-player')).toBeVisible();
+	await expect(page.locator('.frame')).toHaveAttribute('data-ready', 'true');
+	await expectState(page, { paused: false, muted: true });
 
-	test('the visible time-code formats via formatMediaTime', async ({ page }) => {
-		for (let i = 0; i < 7; i++) await press(page, 'ArrowRight'); // 70s
-		await expect(page.locator('#timecode')).toHaveText('1:10');
-	});
+	await region(page).press('k');
+	await expectState(page, { paused: true });
 });
 
-test.describe('volume + mute', () => {
-	test('ArrowUp / ArrowDown step volume by 0.1', async ({ page }) => {
-		await expect(page.locator(ROOT)).toHaveAttribute('data-volume', '0.50');
-		await press(page, 'ArrowUp');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-volume', '0.60');
-		await press(page, 'ArrowDown');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-volume', '0.50');
-	});
+test('a mounted player changes from HLS to a file, then unmounts', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	await openPlayer(page, '?case=change');
+	await settleWebVitals(page);
+	await expect(page.locator('hls-video')).toHaveCount(1);
 
-	test('volume clamps to [0, 1]', async ({ page }) => {
-		for (let i = 0; i < 8; i++) await press(page, 'ArrowUp');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-volume', '1.00');
-		for (let i = 0; i < 14; i++) await press(page, 'ArrowDown');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-volume', '0.00');
-	});
+	await page.getByRole('button', { name: 'Change' }).click();
+	await expect(page.locator('hls-video')).toHaveCount(0);
+	await expect(page.locator('.frame')).toHaveAttribute('data-ready', 'true');
+	await region(page).press('k');
+	await expectState(page, { paused: false });
+	await expect.poll(async () => (await readState(page)).currentTime).toBeGreaterThan(0.5);
 
-	test('M toggles mute', async ({ page }) => {
-		await press(page, 'm');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-muted', 'true');
-		await press(page, 'm');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-muted', 'false');
-	});
+	await page.getByRole('button', { name: 'Remove' }).click();
+	await expect(page.locator('video-player')).toHaveCount(0);
+	await expect(page.locator('.frame')).toHaveAttribute('data-ready', 'false');
+	expect(errors).toEqual([]);
 });
 
-test.describe('captions + fullscreen', () => {
-	test('C toggles captions', async ({ page }) => {
-		await press(page, 'c');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-captions', 'true');
-		await press(page, 'c');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-captions', 'false');
+test('a key reaches only the focused one of two players', async ({ page }) => {
+	await page.goto('/?case=pair');
+	const pausedStates = () =>
+		page
+			.locator('video-player')
+			.evaluateAll((players) =>
+				players.map(
+					(player) =>
+						(player as HTMLElement & { store?: { state: { paused: boolean } } }).store?.state
+							.paused,
+				),
+			);
+	await expect(page.locator('media-container')).toHaveCount(2);
+	await expect.poll(pausedStates).toEqual([true, true]);
+	await settleWebVitals(page);
+
+	await page.locator('.second media-container').press('k');
+	await expect.poll(pausedStates).toEqual([true, false]);
+});
+
+test('a missing source shows an error dialog', async ({ page }) => {
+	await page.goto('/?case=missing');
+	await settleWebVitals(page);
+	await expect(page.getByRole('alertdialog')).toBeVisible();
+});
+
+test.describe('captions', () => {
+	/** Cue text the browser shows now, from the tracks of the media element. */
+	function shownCues(): string[] {
+		const video = document.querySelector('video');
+		return [...(video?.textTracks ?? [])]
+			.filter((track) => track.mode === 'showing' && track.kind !== 'chapters')
+			.flatMap((track) => [...(track.activeCues ?? [])])
+			.map((cue) => (cue as VTTCue).text);
+	}
+
+	test.beforeEach(async ({ page }) => {
+		await openPlayer(page);
+		await settleWebVitals(page);
+		await region(page).focus();
 	});
 
-	test('F toggles the fullscreen intent', async ({ page }) => {
-		await press(page, 'f');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-fullscreen', 'true');
-		await press(page, 'f');
-		await expect(page.locator(ROOT)).toHaveAttribute('data-fullscreen', 'false');
+	test('C shows and hides the captions', async ({ page }) => {
+		await expectState(page, { subtitlesShowing: false });
+		await page.keyboard.press('c');
+		await expectState(page, { subtitlesShowing: true });
+		// A cue becomes active when the playhead moves, not when its track is shown.
+		await page.keyboard.press('ArrowRight');
+		await expect.poll(() => page.evaluate(shownCues)).toEqual(['A test pattern moves.']);
+		await page.keyboard.press('c');
+		await expectState(page, { subtitlesShowing: false });
+		await expect.poll(() => page.evaluate(shownCues)).toEqual([]);
+	});
+
+	test('the settings menu switches the caption language', async ({ page }) => {
+		// Playing media shows every control; the start state shows only Play.
+		await page.keyboard.press('k');
+		await region(page).getByRole('button', { name: 'Settings' }).click();
+		await page.getByRole('menuitem', { name: /Captions|Subtitles/ }).click();
+		await page.getByRole('menuitemradio', { name: 'Deutsch' }).click();
+		await expect.poll(() => page.evaluate(shownCues)).toEqual(['Ein Testbild bewegt sich.']);
 	});
 });

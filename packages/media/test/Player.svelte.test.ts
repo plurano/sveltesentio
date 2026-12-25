@@ -1,28 +1,17 @@
-import { render, fireEvent } from '@testing-library/svelte';
-import { describe, expect, it, vi, beforeAll } from 'vitest';
+import { render } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProblemError } from '@sveltesentio/core';
 import Player from '../src/Player.svelte';
 import { expectNoAxeViolations } from './axe-helper.js';
 import type { MediaTrack } from '../src/player-controls.js';
+import * as elements from '../src/internal/videojs-elements.js';
 
 const captions: MediaTrack[] = [
 	{ src: '/en.vtt', kind: 'captions', srclang: 'en', label: 'English', default: true },
 ];
 
-const playStub = vi.fn().mockResolvedValue(undefined);
-const pauseStub = vi.fn();
-
-beforeAll(() => {
-	// jsdom HTMLMediaElement has no real playback; stub the methods the keyboard
-	// handler calls so dispatch can run without throwing.
-	Object.defineProperty(HTMLMediaElement.prototype, 'play', {
-		configurable: true,
-		value: playStub,
-	});
-	Object.defineProperty(HTMLMediaElement.prototype, 'pause', {
-		configurable: true,
-		value: pauseStub,
-	});
+afterEach(() => {
+	vi.restoreAllMocks();
 });
 
 describe('Player', () => {
@@ -42,15 +31,14 @@ describe('Player', () => {
 		expect(track).toHaveAttribute('srclang', 'en');
 	});
 
-	it('names the player region via aria-label and a media-player roledescription', () => {
+	it('names the player region with the title', () => {
 		const { getByRole } = render(Player, {
 			src: '/clip.mp4',
 			title: 'Demo reel',
 			tracks: [],
 		});
 
-		const group = getByRole('group', { name: 'Demo reel' });
-		expect(group).toHaveAttribute('aria-roledescription', 'media player');
+		expect(getByRole('group', { name: 'Demo reel' })).toBeInTheDocument();
 	});
 
 	it('renders an <audio> element (no caption requirement) for viewType="audio"', () => {
@@ -68,6 +56,11 @@ describe('Player', () => {
 		expect(() => render(Player, { src: '/clip.mp4', title: 'No captions' })).toThrow(ProblemError);
 	});
 
+	it('throws when a mounted audio player becomes a video without tracks', async () => {
+		const { rerender } = render(Player, { src: '/a.mp4', title: 'Track', viewType: 'audio' });
+		await expect(rerender({ viewType: 'video' })).rejects.toThrow(ProblemError);
+	});
+
 	it('accepts an explicit empty tracks opt-out for video', () => {
 		const { container } = render(Player, {
 			src: '/clip.mp4',
@@ -78,80 +71,80 @@ describe('Player', () => {
 		expect(container.querySelector('track')).toBeNull();
 	});
 
-	it('toggles play/pause on Space and k via the keyboard handler', async () => {
-		playStub.mockClear();
+	it('keeps the native controls until the Video.js elements are defined', async () => {
 		const { container } = render(Player, {
 			src: '/clip.mp4',
 			title: 'Demo reel',
 			tracks: captions,
 		});
-		const video = container.querySelector('video') as HTMLVideoElement;
+		const video = container.querySelector('video');
+		expect(video).toHaveAttribute('controls');
 
-		// jsdom reports paused === true by default → Space should call play().
-		await fireEvent.keyDown(video, { key: ' ' });
-		expect(playStub).toHaveBeenCalledTimes(1);
-		await fireEvent.keyDown(video, { key: 'k' });
-		expect(playStub).toHaveBeenCalledTimes(2);
+		// The first import transforms all of Video.js: over 7 s with coverage on a CI runner.
+		await vi.waitFor(
+			() => {
+				expect(video).not.toHaveAttribute('controls');
+			},
+			{ timeout: 25_000 },
+		);
+		expect(customElements.get('video-compat-skin')).toBeDefined();
 	});
 
-	it('seeks backward/forward on arrow keys', async () => {
-		const { container } = render(Player, {
-			src: '/clip.mp4',
-			title: 'Demo reel',
-			tracks: captions,
-		});
-		const video = container.querySelector('video') as HTMLVideoElement;
-		video.currentTime = 30;
-
-		await fireEvent.keyDown(video, { key: 'ArrowLeft' });
-		expect(video.currentTime).toBe(25);
-		await fireEvent.keyDown(video, { key: 'ArrowRight' });
-		expect(video.currentTime).toBe(30);
-	});
-
-	it('requests fullscreen on F', async () => {
-		const { container } = render(Player, {
-			src: '/clip.mp4',
-			title: 'Demo reel',
-			tracks: captions,
-		});
-		const video = container.querySelector('video') as HTMLVideoElement;
-		const request = vi.fn().mockResolvedValue(undefined);
-		video.requestFullscreen = request;
-
-		await fireEvent.keyDown(video, { key: 'f' });
-		expect(request).toHaveBeenCalledTimes(1);
-	});
-
-	it('reports a refused fullscreen request instead of swallowing it', async () => {
+	it('names a load failure and keeps the native controls', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const failure = new Error('chunk not found');
+		vi.spyOn(elements, 'registerPlayerElements').mockRejectedValue(failure);
+
 		const { container } = render(Player, {
 			src: '/clip.mp4',
 			title: 'Demo reel',
 			tracks: captions,
 		});
-		const video = container.querySelector('video') as HTMLVideoElement;
-		const refusal = new TypeError('Permissions check failed');
-		video.requestFullscreen = vi.fn().mockRejectedValue(refusal);
 
-		await fireEvent.keyDown(video, { key: 'f' });
 		await vi.waitFor(() => {
-			expect(warn).toHaveBeenCalledWith(expect.stringContaining('fullscreen'), refusal);
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('native controls'), failure);
 		});
-		warn.mockRestore();
+		expect(container.querySelector('video')).toHaveAttribute('controls');
 	});
 
-	it('handles F without throwing where the element has no fullscreen API', async () => {
+	it('plays an HLS source with the Video.js engine and hands it the tracks', () => {
+		const { container } = render(Player, {
+			src: '/index.m3u8',
+			title: 'Stream',
+			tracks: captions,
+			crossorigin: 'anonymous',
+		});
+		const media = container.querySelector('video-player > video-compat-skin > hls-video');
+		expect(media).toHaveAttribute('src', '/index.m3u8');
+		expect(media).toHaveAttribute('crossorigin', 'anonymous');
+		expect(media?.querySelector('track')).toHaveAttribute('src', '/en.vtt');
+	});
+
+	it('renders the live preset for streamType="live"', () => {
+		const { container } = render(Player, {
+			src: '/live.m3u8',
+			title: 'Stream',
+			tracks: [],
+			streamType: 'live',
+		});
+		expect(
+			container.querySelector('live-video-player > live-video-compat-skin'),
+		).toBeInTheDocument();
+	});
+
+	it('passes title and poster to the player element', async () => {
 		const { container } = render(Player, {
 			src: '/clip.mp4',
 			title: 'Demo reel',
-			tracks: captions,
+			tracks: [],
+			poster: '/poster.jpg',
 		});
-		const video = container.querySelector('video') as HTMLVideoElement;
-		Object.defineProperty(video, 'requestFullscreen', { configurable: true, value: undefined });
-
-		// `false` = the key was consumed (default prevented); nothing was called or thrown.
-		expect(await fireEvent.keyDown(video, { key: 'f' })).toBe(false);
+		const player = container.querySelector('video-player');
+		await customElements.whenDefined('video-player');
+		expect(player).toHaveProperty('contentTitle', 'Demo reel');
+		expect(player).toHaveProperty('poster', '/poster.jpg');
+		// The native element shows it until the skin is there.
+		expect(player?.querySelector('video')?.getAttribute('poster')).toBe('/poster.jpg');
 	});
 
 	it('forces muted when autoplay is enabled', () => {

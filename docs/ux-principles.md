@@ -509,7 +509,7 @@ padding: env(safe-area-inset-top) env(safe-area-inset-right)
 | Feature            | Baseline                 | Enhanced                                                   |
 | ------------------ | ------------------------ | ---------------------------------------------------------- |
 | Images             | `<img>` with alt         | `loading="lazy"` + `decoding="async"` + AVIF/WebP          |
-| Video              | `<video>` + HLS fallback | vidstack + native MSE                                      |
+| Video              | `<video>` + HLS fallback | Video.js 10 `<Player>`                                     |
 | Offline            | Network-first            | Service worker + cache-first via `@vite-pwa/sveltekit`     |
 | AI                 | Server-side inference    | Edge AI via Transformers.js + WebGPU (Chrome 120+)         |
 | Animations         | CSS transitions          | GSAP/Web Animations API, respects `prefers-reduced-motion` |

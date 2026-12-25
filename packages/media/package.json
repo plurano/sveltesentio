@@ -1,9 +1,8 @@
 {
 	"dependencies": {
-		"@sveltesentio/core": "workspace:*",
-		"esm-env": "^1.2.2"
+		"@sveltesentio/core": "workspace:*"
 	},
-	"description": "Media player (headless HLS model + a11y <Player> shell), responsive blur-up <Image>, and a preset-aware embla <Carousel> — Svelte 5",
+	"description": "Video, audio and live <Player> on Video.js 10, responsive blur-up <Image>, and a preset-aware embla <Carousel> — Svelte 5",
 	"devDependencies": {
 		"@playwright/test": "1.66.1",
 		"@storybook/addon-svelte-csf": "5.1.6",
@@ -12,6 +11,8 @@
 		"@sveltesentio/testing": "workspace:*",
 		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/svelte": "^5.4.2",
+		"@videojs/hlsjs-video": "10.10.0",
+		"@videojs/html": "10.10.0",
 		"axe-core": "^4.13.0",
 		"jsdom": "^31.0.0",
 		"lighthouse": "^13.5.0",
@@ -80,20 +81,16 @@
 	},
 	"name": "@sveltesentio/media",
 	"peerDependencies": {
+		"@videojs/html": ">=10.10.0 <11",
 		"embla-carousel-svelte": ">=8.6.0",
-		"hls.js": ">=1.6.0",
 		"svelte": ">=5.56.4",
-		"typescript": ">=5.5 <7",
-		"vidstack": ">=1.12.13 <2"
+		"typescript": ">=5.5 <7"
 	},
 	"peerDependenciesMeta": {
+		"@videojs/html": {
+			"optional": true
+		},
 		"embla-carousel-svelte": {
-			"optional": true
-		},
-		"hls.js": {
-			"optional": true
-		},
-		"vidstack": {
 			"optional": true
 		}
 	},
