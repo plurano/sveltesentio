@@ -19,8 +19,12 @@ This recipe documents the end-to-end flow:
 Measured on 2026-10-11. The workflows below are the recipe; this repository's
 own release job differs from it:
 
-- One workflow, `release-please.yml`, opens the release pull request,
+- One workflow, `release-please.yml`, opens the release pull requests,
   publishes and attests. No `release-sveltekit.yml` exists here.
+- `release-please-config.json` enables `separate-pull-requests`, opening one
+  release pull request per package so a package with a breaking change does not
+  hold back patches of others; a package that needs proof before its release is
+  set to `draft-pull-request` in its config entry.
 - It attests SLSA provenance at Build Level 2 over the published source files
   and generates one CycloneDX SBOM per run as a workflow artifact.
 - Not in place: an SBOM attached to the release, an SBOM attestation, cosign
@@ -179,7 +183,9 @@ Provenance attestation + SBOM artifact uploaded
 
 One release PR is open at a time. Every non-release commit to `main`
 updates it. Merging it cuts the release; release-please closes and
-re-opens a fresh empty PR for the next cycle.
+re-opens a fresh empty PR for the next cycle. This repository instead
+opens one release pull request per package; see
+[State in this repository](#state-in-this-repository).
 
 ## `.github/workflows/release-please.yml`
 

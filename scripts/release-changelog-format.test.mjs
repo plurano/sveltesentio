@@ -16,10 +16,13 @@ import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { parse } from 'yaml';
+
 import { escapeBareEmphasis, loadMarkdownlint } from './release-changelog-escape.mjs';
 
 const repoRoot = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 const workflow = join(repoRoot, '.github', 'workflows', 'release-please.yml');
+const releaseConfig = join(repoRoot, 'release-please-config.json');
 
 const STEP_START = '      - ';
 const STEP_BODY = '        ';
@@ -37,66 +40,34 @@ function steps(source) {
 	return found;
 }
 
-function jobs(source) {
-	const jobList = [];
-	let inJobs = false;
-	let currentJob = null;
+const RELEASE_BRANCH_TRIGGER = 'release-please--branches--main*';
+const RELEASE_BRANCH_GATE = "startsWith(github.ref, 'refs/heads/release-please--branches--main')";
 
-	for (const line of source.split('\n')) {
-		if (/^jobs:\s*$/.test(line)) {
-			inJobs = true;
-			continue;
-		}
-		if (!inJobs) continue;
-		if (/^\S/.test(line)) {
-			inJobs = false;
-			continue;
-		}
-		const jobHeader = line.match(/^ {2}([a-zA-Z0-9_-]+):\s*$/);
-		if (jobHeader) {
-			currentJob = { id: jobHeader[1], lines: [line] };
-			jobList.push(currentJob);
-		} else if (currentJob) {
-			currentJob.lines.push(line);
-		}
+/** An `if` value without the optional `${{ }}` around the whole expression. */
+const bareExpression = (value) =>
+	String(value ?? '')
+		.trim()
+		.replace(/^\$\{\{\s*(.*?)\s*\}\}$/su, '$1');
+
+/** Findings on how the format job starts: one release branch per package. */
+function branchFindings(source) {
+	const parsed = parse(source);
+	const findings = [];
+	if (!(parsed.on?.push?.branches ?? []).includes(RELEASE_BRANCH_TRIGGER)) {
+		findings.push('trigger missing');
 	}
-	return jobList;
-}
-
-function jobHasReleaseBranchGate(job) {
-	let inJobIf = false;
-	for (const line of job.lines) {
-		if (/^ {4}if:\s*/.test(line)) {
-			if (/github\.ref\s*==\s*['"]refs\/heads\/release-please--branches--main['"]/.test(line)) {
-				return true;
-			}
-			inJobIf = true;
-		} else if (inJobIf) {
-			if (/^ {4}\S/.test(line)) {
-				inJobIf = false;
-			} else if (
-				/github\.ref\s*==\s*['"]refs\/heads\/release-please--branches--main['"]/.test(line)
-			) {
-				return true;
-			}
-		}
-	}
-	return false;
-}
-
-function hasReleaseBranchTrigger(source) {
-	const onMatch = source.match(/(?:^|\n)(?:'on'|on):\s*([\s\S]*?)(?=\n[a-z0-9_-]+:|$)/i);
-	if (!onMatch) return false;
-	const onBlock = onMatch[1];
-	const pushMatch = onBlock.match(/(?:^|\n)\s*push:\s*([\s\S]*?)(?=\n\s*(?:[a-z0-9_-]+:|$)|\s*$)/i);
-	if (!pushMatch) return false;
-	const pushBlock = pushMatch[1];
-	return (
-		/\bbranches:\s*\[[^\]]*\brelease-please--branches--main\b[^\]]*\]/.test(pushBlock) ||
-		/\bbranches:\s*[\r\n]+(?:\s*-[^\r\n]+[\r\n]+)*\s*-\s*['"]?release-please--branches--main['"]?/.test(
-			pushBlock,
-		)
+	const formatJob = Object.values(parsed.jobs ?? {}).find((job) =>
+		(job.steps ?? []).some((entry) => /\bprettier\b.*CHANGELOG\.md/.test(entry.run ?? '')),
 	);
+	if (bareExpression(formatJob?.if) !== RELEASE_BRANCH_GATE) {
+		findings.push('step without the release branch gate');
+	}
+	const concurrency = formatJob?.concurrency;
+	const group = concurrency?.group ?? concurrency;
+	if (group !== undefined && !/\$\{\{\s*github\.ref\s*\}\}/.test(String(group))) {
+		findings.push('format runs of two release branches cancel each other');
+	}
+	return findings;
 }
 
 const isFormat = (step) =>
@@ -112,23 +83,7 @@ export function formatFindings(source) {
 	const format = list.findIndex(isFormat);
 	if (format < 0) return ['step missing'];
 
-	const findings = [];
-	if (!hasReleaseBranchTrigger(source)) {
-		findings.push('trigger missing');
-	}
-
-	const jobList = jobs(source);
-	const formatJob = jobList.find((j) =>
-		j.lines.some(
-			(line) =>
-				/\bname:\s*Format the release change logs\b/.test(line) ||
-				/\bprettier\b.*CHANGELOG\.md/.test(line),
-		),
-	);
-	if (!formatJob || !jobHasReleaseBranchGate(formatJob)) {
-		findings.push('step without the release branch gate');
-	}
-
+	const findings = branchFindings(source);
 	const formatStep = list[format];
 	const hasPrettierWrite = formatStep.some((line) => /\bprettier\b.*--write\b/.test(line));
 	const hasPrettierCheck = formatStep.some((line) => /\bprettier\b.*--check\b/.test(line));
@@ -183,8 +138,9 @@ export function envFindings(source) {
 
 const step = (...lines) => lines.map((line) => `${STEP_BODY}${line}`).join('\n');
 
-const defaultTrigger = 'on:\n  push:\n    branches: [main, release-please--branches--main]\n';
-const defaultJobGate = "    if: ${{ github.ref == 'refs/heads/release-please--branches--main' }}\n";
+const defaultTrigger = "on:\n  push:\n    branches: [main, 'release-please--branches--main*']\n";
+const defaultJobGate =
+	"    if: ${{ startsWith(github.ref, 'refs/heads/release-please--branches--main') }}\n";
 const setupPnpmAction = 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1';
 
 const formatStepFixture = (extra = {}) => {
@@ -236,8 +192,9 @@ const formatStepFixture = (extra = {}) => {
 const workflowFixture = (extra = {}) => {
 	const trigger = extra.trigger ?? defaultTrigger;
 	const gate = extra.jobGate !== undefined ? extra.jobGate : defaultJobGate;
+	const group = extra.concurrency ?? '';
 	const stepsContent = extra.steps ?? formatStepFixture(extra);
-	return `${trigger}jobs:\n  format-release-pr:\n${gate}    steps:\n${stepsContent}`;
+	return `${trigger}jobs:\n  format-release-pr:\n${gate}${group}    steps:\n${stepsContent}`;
 };
 
 // Raw first entry of git show 72fea84:packages/core/CHANGELOG.md
@@ -311,27 +268,61 @@ describe('release-please.yml changelog format step', () => {
 		]);
 	});
 
+	it('refuses an exact release branch trigger', () => {
+		const inline = 'on:\n  push:\n    branches: [main, release-please--branches--main]\n';
+		const seq =
+			'on:\n  push:\n    branches:\n      - main\n      - release-please--branches--main\n';
+		assert.deepEqual(formatFindings(workflowFixture({ trigger: inline })), ['trigger missing']);
+		assert.deepEqual(formatFindings(workflowFixture({ trigger: seq })), ['trigger missing']);
+	});
+
+	it('refuses an exact release branch gate', () => {
+		const exact = "    if: github.ref == 'refs/heads/release-please--branches--main'\n";
+		const wrapped = "    if: ${{ github.ref == 'refs/heads/release-please--branches--main' }}\n";
+		assert.deepEqual(formatFindings(workflowFixture({ jobGate: exact })), [
+			'step without the release branch gate',
+		]);
+		assert.deepEqual(formatFindings(workflowFixture({ jobGate: wrapped })), [
+			'step without the release branch gate',
+		]);
+	});
+
+	it('detects a format concurrency group without github.ref', () => {
+		const shared = [
+			'    concurrency:',
+			'      group: release-pr-format',
+			'      cancel-in-progress: true',
+			'',
+		].join('\n');
+		assert.deepEqual(formatFindings(workflowFixture({ concurrency: shared })), [
+			'format runs of two release branches cancel each other',
+		]);
+	});
+
+	it('accepts a format concurrency group isolated by github.ref', () => {
+		const perBranch = [
+			'    concurrency:',
+			'      group: release-pr-format-${{ github.ref }}',
+			'      cancel-in-progress: true',
+			'',
+		].join('\n');
+		assert.deepEqual(formatFindings(workflowFixture({ concurrency: perBranch })), []);
+	});
+
 	it('boundary: release branch gate without expression syntax is accepted', () => {
-		assert.deepEqual(
-			formatFindings(
-				workflowFixture({
-					jobGate: "    if: github.ref == 'refs/heads/release-please--branches--main'\n",
-				}),
-			),
-			[],
-		);
+		const gate = "    if: startsWith(github.ref, 'refs/heads/release-please--branches--main')\n";
+		assert.deepEqual(formatFindings(workflowFixture({ jobGate: gate })), []);
 	});
 
 	it('boundary: push trigger with YAML sequence syntax is accepted', () => {
-		assert.deepEqual(
-			formatFindings(
-				workflowFixture({
-					trigger:
-						'on:\n  push:\n    branches:\n      - main\n      - release-please--branches--main\n',
-				}),
-			),
-			[],
-		);
+		const quotedSeq =
+			"on:\n  push:\n    branches:\n      - main\n      - 'release-please--branches--main*'\n";
+		const bareSeq =
+			'on:\n  push:\n    branches:\n      - main\n      - release-please--branches--main*\n';
+		const bareInline = 'on:\n  push:\n    branches: [main, release-please--branches--main*]\n';
+		assert.deepEqual(formatFindings(workflowFixture({ trigger: quotedSeq })), []);
+		assert.deepEqual(formatFindings(workflowFixture({ trigger: bareSeq })), []);
+		assert.deepEqual(formatFindings(workflowFixture({ trigger: bareInline })), []);
 	});
 
 	it('detects bare emphasis escape missing', () => {
@@ -381,6 +372,14 @@ describe('release-please.yml changelog format step', () => {
 		assert.deepEqual(formatFindings(workflowFixture({ commitLines })), [
 			'commit without createCommitOnBranch and expectedHeadOid',
 		]);
+	});
+});
+
+describe('release-please-config.json', () => {
+	it('opens separate pull requests per package', () => {
+		const config = JSON.parse(readFileSync(releaseConfig, 'utf8'));
+		assert.equal(config['separate-pull-requests'], true);
+		assert.equal(config['include-component-in-tag'] ?? true, true);
 	});
 });
 

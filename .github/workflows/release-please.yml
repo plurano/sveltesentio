@@ -2,7 +2,7 @@ name: release-please
 
 on:
   push:
-    branches: [main, release-please--branches--main]
+    branches: [main, 'release-please--branches--main*']
   # Manual run: publishes the package versions that main already holds and
   # cuts no release. It recovers a release whose tags and forge releases exist
   # while the registry refused the publish step. `pnpm -r publish` skips every
@@ -18,11 +18,11 @@ jobs:
   format-release-pr:
     # Runs on every push to the release branch, whoever pushed it: a branch
     # rebuilt outside the release-please job (#430) arrived unformatted.
-    if: github.ref == 'refs/heads/release-please--branches--main'
+    if: startsWith(github.ref, 'refs/heads/release-please--branches--main')
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     concurrency:
-      group: release-pr-format
+      group: release-pr-format-${{ github.ref }}
       cancel-in-progress: true
     permissions:
       contents: read
@@ -109,7 +109,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write # create releases + tags, upload attestations
-      pull-requests: write # open/update the "chore: release main" PR
+      pull-requests: write # open and update the release pull request of each package
       id-token: write # OIDC for npm provenance + Sigstore attestation
       attestations: write # actions/attest-build-provenance
     steps:
