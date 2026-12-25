@@ -72,13 +72,15 @@
 
 ## Software Bill of Materials (SBOM)
 
-Per Art. 13(24) + Annex I Part II (1). State measured on 2026-10-11, step order changed on 2026-10-13:
+Per Art. 13(24) + Annex I Part II (1). State measured on 2026-10-11, step order changed on 2026-10-13,
+one run per package since 2026-12-25:
 
-- The release job in `release-please.yml` generates one SBOM per run with
+- The publish job in `release-please.yml` runs once per released package and
+  generates one SBOM per run with
   [`anchore/sbom-action`](https://github.com/anchore/sbom-action), in
   [CycloneDX](https://cyclonedx.org/) JSON (`sbom.cdx.json`).
 - The step runs before `pnpm -r publish` and has no `continue-on-error`: a
-  failed SBOM run stops the release before any package reaches the registry.
+  failed SBOM run stops that package before it reaches the registry.
   `scripts/release-sbom.test.mjs` refuses either regression.
 - The file is a workflow artifact that expires with the run. No release
   carries an SBOM yet.

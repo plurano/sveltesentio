@@ -30,8 +30,19 @@ own release job differs from it:
   opens: a commit that joins after it was marked ready needs a new proof.
 - Merge `core` first when a package uses something new from it. A published
   package pins the exact `core` version of its release commit.
+- The release job starts one publish run per release tag. That run works on the
+  tag, not on `main`, so later commits do not reach the package and the signed
+  provenance names the tagged commit. It waits up to ten minutes for the
+  workspace packages it depends on to appear on npm.
+- To repeat a failed publish, start the workflow on the tag:
+  `gh workflow run release-please.yml --ref ui-v0.10.1`. Tags cut before this
+  job existed cannot be published this way; release a new patch instead. The
+  same holds for a version below the newest one on npm.
+- When the release step itself fails partway, a tag can exist without a publish
+  run, and a repeated release run does not find it again. Compare the new tags
+  with npm and start the workflow on each missing one.
 - It attests SLSA provenance at Build Level 2 over the published source files
-  and generates one CycloneDX SBOM per run as a workflow artifact.
+  and generates one CycloneDX SBOM per published package run as a workflow artifact.
 - Not in place: an SBOM attached to the release, an SBOM attestation, cosign
   signatures, a verifiable npm provenance attestation. All four are tracked in
   [#280](https://github.com/plurano/sveltesentio/issues/280).

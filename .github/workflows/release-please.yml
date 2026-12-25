@@ -3,12 +3,12 @@ name: release-please
 on:
   push:
     branches: [main, 'release-please--branches--main*']
-  # Manual run: publishes the package versions that main already holds and
-  # cuts no release. It recovers a release whose tags and forge releases exist
-  # while the registry refused the publish step. `pnpm -r publish` skips every
-  # version the registry already has, so a repeated run adds nothing. The
-  # trigger lives in this file because the registry's trusted publisher is
-  # bound to the workflow filename.
+  # Publishes the package of one release tag; the run must start on that tag.
+  # The release job starts one run per release, and a failed one is started
+  # again by hand with the tag as its ref. Running on the tag makes the signed
+  # provenance name the commit the package was built from. The trigger lives in
+  # this file because the registry's trusted publisher is bound to the workflow
+  # filename.
   workflow_dispatch:
 
 permissions:
@@ -35,9 +35,11 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
+      # Tools and scripts come from main; only change logs come from the branch,
+      # because the job holds the App token.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref }}
+          ref: main
           fetch-depth: 1
           persist-credentials: false
 
@@ -61,13 +63,15 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           pnpm install --frozen-lockfile
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- CHANGELOG.md 'packages/*/CHANGELOG.md'
           pnpm exec prettier --write CHANGELOG.md 'packages/*/CHANGELOG.md'
           node scripts/release-changelog-escape.mjs CHANGELOG.md packages/*/CHANGELOG.md
           # The format commit triggers this job again, which then finds nothing to change.
           if git diff --quiet; then
             exit 0
           fi
-          base=$(git rev-parse HEAD)
+          base="$GITHUB_SHA"
           git diff --name-only -z | while IFS= read -r -d '' path; do
             jq -n --arg path "$path" --rawfile text "$path" \
               '{path: $path, contents: ($text | @base64)}'
@@ -89,29 +93,16 @@ jobs:
           fi
 
   release-please:
-    # A manual run started from any other branch is skipped: only main is
-    # published. A push run is on main by its trigger.
-    if: ${{ github.ref == 'refs/heads/main' }}
-    # Push runs and manual runs share one group so a second run waits until the
-    # running one ends; its `pnpm -r publish` then skips every version the
-    # registry already holds. A running publish is never cancelled because
-    # cutting it midway leaves some packages on the registry and others absent.
-    # GitHub keeps at most one pending run per group, so a newer pending run
-    # replaces an older pending one and a replaced manual run is started again
-    # by hand. `queue: max` is omitted because the actionlint image pinned in
-    # scripts/check-workflows.mjs (1.7.12) refuses the `queue` key.
-    # scripts/release-publish-concurrency.test.mjs refuses a publish job without
-    # this group.
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     concurrency:
-      group: release-please-publish
+      group: release-please
       cancel-in-progress: false
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
-      contents: write # create releases + tags, upload attestations
+      contents: write # create releases + tags
       pull-requests: write # open and update the release pull request of each package
-      id-token: write # OIDC for npm provenance + Sigstore attestation
-      attestations: write # actions/attest-build-provenance
+      actions: write # start the publish run of each release tag
     steps:
       # A release pull request opened with the workflow token starts no checks; the App token does.
       - name: Mint the release token
@@ -121,60 +112,84 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
-      # Skipped on a manual run, which then has no `releases_created` output
-      # and reaches the publish steps through its event name alone.
       - id: release
-        if: ${{ github.event_name == 'push' }}
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-      # --- Publish to npm — runs ONLY when release-please cut a release, or
-      # on a manual run (see `workflow_dispatch` above). ---
-      # Gated on the SAME-JOB step output (the official release-please-action
-      # pattern). The previous setup gated a separate reusable-workflow job on
-      # `needs.release-please.outputs.releases_created`; that never fired (the
-      # publish job was `skipped` even on release run #96, which DID create the
-      # tags), so every package was published by hand. Inlining + same-job gate
-      # removes the cross-job fragility. The command is also now recursive
-      # (`pnpm -r publish`); the old `pnpm publish` ran at the private root and
-      # would have published nothing even had the gate fired.
+      # A run started with the workflow token is allowed for workflow_dispatch.
+      # Every tag is tried, so one refused start does not hide the others. The
+      # action cuts the releases before it updates the pull requests: the step
+      # also runs when that second half failed, or the tags stay unpublished.
+      - name: Start one publish run per release tag
+        if: ${{ !cancelled() && steps.release.outputs.releases_created == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTPUTS: ${{ toJSON(steps.release.outputs) }}
+        run: |
+          tags=$(jq -er '. as $o | .paths_released | fromjson[] | $o[. + "--tag_name"] // error("no tag name")' <<<"$OUTPUTS")
+          failed=0
+          while IFS= read -r tag; do
+            gh workflow run release-please.yml --repo "$GITHUB_REPOSITORY" --ref "$tag" || {
+              echo "::error::No publish run started for $tag; start the release-please workflow by hand on that tag."
+              failed=1
+            }
+          done <<<"$tags"
+          exit "$failed"
+
+  publish:
+    if: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}
+    # One group per tag: a run publishes the package of its own tag only, and
+    # GitHub's single pending slot per group never drops another tag's run. Two
+    # tags of one package can still overlap; the older one is refused only when
+    # the newer is on npm before its check. A running publish is never cancelled
+    # because cutting it can leave a published package without attestation.
+    # scripts/release-publish-concurrency.test.mjs refuses a publish job without
+    # this group.
+    concurrency:
+      group: release-publish-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # OIDC for npm provenance + Sigstore attestation
+      attestations: write # actions/attest-build-provenance
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ steps.release.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch' }}
         with:
-          fetch-depth: 0
+          fetch-depth: 0 # the tag check reads the history of main
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: ${{ steps.release.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch' }}
         with:
           node-version: '26'
           registry-url: 'https://registry.npmjs.org'
 
+      # Also waits until the workspace packages it depends on are on npm.
+      - name: Check the release tag
+        id: check
+        run: node scripts/release-tag-check.mjs
+
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: ${{ steps.release.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch' }}
         with:
           path: ~/.pnpm-store
           key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: ${{ runner.os }}-pnpm-
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: ${{ steps.release.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch' }}
 
       # (ignored-build-scripts are tolerated via pnpm-workspace.yaml
       # `strictDepBuilds: false` — esbuild/sharp/etc. aren't needed to pack src/.)
-      - if: ${{ steps.release.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch' }}
-        run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
 
-      # CycloneDX SBOM for the release (§2.5), generated before any package
+      # CycloneDX SBOM for the release (§2.5), generated before the package
       # reaches the registry: a release without its SBOM does not publish.
-      # A failed run is repeated through workflow_dispatch, which publishes
-      # only the versions the registry does not hold yet.
       # scripts/release-sbom.test.mjs refuses this step after publish or with
       # continue-on-error.
       - name: Generate SBOM (CycloneDX)
-        if: ${{ steps.release.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch' }}
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           format: cyclonedx-json
@@ -183,17 +198,18 @@ jobs:
 
       # Packages ship files:["src"] with exports → ./src/*.ts, so there is no
       # build step before publish (the tsc `build` output is never shipped).
-      - name: Publish packages to npm
-        if: ${{ steps.release.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch' }}
-        run: pnpm -r publish --no-git-checks --access public
+      # A version the registry already holds is skipped, so a repeated run can
+      # still add a missing attestation.
+      - name: Publish the package to npm
         env:
+          NAME: ${{ steps.check.outputs.name }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'true' # best-effort npm-native provenance badge
+        run: pnpm -r publish --filter="$NAME" --no-git-checks --access public
 
       # SLSA provenance over the artifacts that are ACTUALLY published (src/),
       # not the unshipped tsc dist/ the previous workflow mistakenly attested.
       - name: Attest build provenance
-        if: ${{ steps.release.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: 'packages/*/src/**'
+          subject-path: ${{ steps.check.outputs.path }}/src/**

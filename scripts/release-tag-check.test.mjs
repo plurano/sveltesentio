@@ -1,0 +1,391 @@
+// Tests the release tag check on a git repository, the step that starts one
+// publish run per release, and the release-please workflow contract behind both.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { parse } from 'yaml';
+
+import { checkReleaseTag, isLower, registryVersion, releaseOfTag } from './release-tag-check.mjs';
+
+const scriptsDir = fileURLToPath(new URL('.', import.meta.url));
+const workflowPath = resolve(scriptsDir, '..', '.github', 'workflows', 'release-please.yml');
+const loadWorkflow = () => parse(readFileSync(workflowPath, 'utf8'));
+const config = {
+	packages: {
+		'packages/core': { 'package-name': '@sveltesentio/core' },
+		'packages/ipc-sockmap': { 'package-name': '@sveltesentio/ipc-sockmap' },
+		'packages/testing': { 'package-name': '@sveltesentio/testing' },
+		'packages/ui': { 'package-name': '@sveltesentio/ui' },
+	},
+};
+
+describe('releaseOfTag', () => {
+	it('reads the package and version, with a dash in the component', () => {
+		assert.deepEqual(releaseOfTag('ipc-sockmap-v0.2.3', config), {
+			path: 'packages/ipc-sockmap',
+			name: '@sveltesentio/ipc-sockmap',
+			version: '0.2.3',
+		});
+	});
+
+	it('refuses a tag that is not a release tag', () => {
+		const tags = [undefined, '', 'main', 'ui-0.10.1', 'ui-v0.10', 'ui-v0.10.1-rc.0'];
+		for (const tag of [...tags, 'ui-v0.10.1\nname=x', '../ui-v0.10.1']) {
+			assert.throws(() => releaseOfTag(tag, config), /Not a release tag/u);
+		}
+	});
+
+	it('refuses a component without a configured package', () => {
+		assert.throws(() => releaseOfTag('other-v0.1.0', config), /No package .* other-v0\.1\.0/u);
+	});
+});
+
+describe('isLower', () => {
+	it('compares by number, not by text', () => {
+		assert.equal(isLower('0.9.0', '0.10.0'), true);
+		assert.equal(isLower('0.10.0', '0.9.9'), false);
+		assert.equal(isLower('0.9.9', '1.0.0'), true);
+		assert.equal(isLower('0.10.0', '0.10.0'), false);
+	});
+});
+
+describe('registryVersion', () => {
+	const answer = (status, body) => (t) =>
+		t.mock.method(globalThis, 'fetch', () =>
+			Promise.resolve(new globalThis.Response(JSON.stringify(body), { status })),
+		);
+
+	it('asks for the scoped package and returns its version', async (t) => {
+		const fetched = answer(200, { version: '0.10.1' })(t);
+		assert.equal(await registryVersion('@sveltesentio/ui', 'latest'), '0.10.1');
+		const [url, options] = fetched.mock.calls[0].arguments;
+		assert.equal(url, 'https://registry.npmjs.org/@sveltesentio%2fui/latest');
+		assert.ok(options.signal instanceof AbortSignal);
+	});
+
+	it('returns null for a version npm does not hold', async (t) => {
+		answer(404, 'version not found')(t);
+		assert.equal(await registryVersion('@sveltesentio/ui', '9.9.9'), null);
+	});
+
+	it('refuses any other answer instead of reading it as absent', async (t) => {
+		answer(503, {})(t);
+		await assert.rejects(registryVersion('@sveltesentio/ui', 'latest'), /answered 503/u);
+	});
+});
+
+describe('checkReleaseTag', () => {
+	let repo;
+	const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'pipe', timeout: 30_000 });
+	const noPause = () => Promise.reject(new Error('must not wait'));
+
+	/** A registry stub: name@selector → version, everything else absent. */
+	const registry = (held) => (name, selector) =>
+		Promise.resolve(held[`${name}@${selector}`] ?? null);
+	const coreHeld = { '@sveltesentio/core@0.8.0': '0.8.0' };
+
+	function write(path, content) {
+		mkdirSync(dirname(join(repo, path)), { recursive: true });
+		writeFileSync(join(repo, path), JSON.stringify(content), 'utf8');
+	}
+
+	before(() => {
+		repo = mkdtempSync(join(tmpdir(), 'release-tag-check-'));
+		git('init', '-q', '-b', 'main');
+		git('config', 'user.email', 'fixture@example.invalid');
+		git('config', 'user.name', 'fixture');
+		git('config', 'commit.gpgsign', 'false');
+		write('release-please-config.json', config);
+		write('packages/core/package.json', { name: '@sveltesentio/core', version: '0.8.0' });
+		write('packages/ipc-sockmap/package.json', { name: '@sveltesentio/other', version: '0.2.3' });
+		write('packages/testing/package.json', { name: '@sveltesentio/testing', version: '0.4.4' });
+		write('packages/ui/package.json', {
+			name: '@sveltesentio/ui',
+			version: '0.10.1',
+			dependencies: { '@sveltesentio/core': 'workspace:*', clsx: '^2.0.0' },
+			devDependencies: { '@sveltesentio/testing': 'workspace:*' },
+		});
+		git('add', '-A');
+		git('commit', '-q', '-m', 'release');
+		git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+	});
+
+	after(() => rmSync(repo, { recursive: true, force: true }));
+
+	const check = (tag, held, pause = noPause) =>
+		checkReleaseTag({ tag, cwd: repo, lookup: registry(held), pause });
+
+	it('returns the package when its installed workspace dependencies are on npm', async () => {
+		const held = { ...coreHeld, '@sveltesentio/ui@latest': '0.10.0' };
+		assert.deepEqual(await check('ui-v0.10.1', held), {
+			path: 'packages/ui',
+			name: '@sveltesentio/ui',
+			version: '0.10.1',
+		});
+	});
+
+	it('accepts a repeated run of the newest version and a first release', async () => {
+		const held = { ...coreHeld, '@sveltesentio/ui@latest': '0.10.1' };
+		assert.equal((await check('ui-v0.10.1', held)).version, '0.10.1');
+		assert.equal((await check('core-v0.8.0', {})).version, '0.8.0');
+	});
+
+	it('refuses a version below the newest one on npm', async () => {
+		const held = { ...coreHeld, '@sveltesentio/ui@latest': '0.11.0' };
+		await assert.rejects(check('ui-v0.10.1', held), /already has @sveltesentio\/ui@0\.11\.0/u);
+	});
+
+	it('waits for a dependency that is still being published', async () => {
+		const held = {};
+		let waits = 0;
+		const pause = () => {
+			waits += 1;
+			if (waits === 3) Object.assign(held, coreHeld);
+			return Promise.resolve();
+		};
+		await check('ui-v0.10.1', held, pause);
+		assert.equal(waits, 3);
+	});
+
+	it('refuses after a bounded wait when a dependency never appears', async () => {
+		let waits = 0;
+		const pause = () => {
+			waits += 1;
+			return Promise.resolve();
+		};
+		await assert.rejects(
+			check('ui-v0.10.1', { '@sveltesentio/core@latest': '0.7.0' }, pause),
+			/@sveltesentio\/core@0\.8\.0 is not on npm/u,
+		);
+		assert.equal(waits, 19);
+	});
+
+	it('keeps waiting after a failed lookup and names the last failure', async () => {
+		let calls = 0;
+		const flaky = (name, selector) => {
+			if (selector === 'latest') return Promise.resolve(null);
+			calls += 1;
+			return calls < 3 ? Promise.reject(new Error('npm answered 503')) : Promise.resolve(selector);
+		};
+		const pause = () => Promise.resolve();
+		await checkReleaseTag({ tag: 'ui-v0.10.1', cwd: repo, lookup: flaky, pause });
+		assert.equal(calls, 3);
+
+		const down = (name, selector) =>
+			selector === 'latest' ? Promise.resolve(null) : Promise.reject(new Error('npm answered 503'));
+		await assert.rejects(
+			checkReleaseTag({ tag: 'ui-v0.10.1', cwd: repo, lookup: down, pause }),
+			/could not be asked for @sveltesentio\/core@0\.8\.0: npm answered 503/u,
+		);
+	});
+
+	it('writes the outputs of the run on a tag, and none for a refused tag', () => {
+		const output = join(repo, 'github-output');
+		const fetchStub = join(repo, 'fetch-stub.mjs');
+		writeFileSync(
+			fetchStub,
+			'globalThis.fetch = () => Promise.resolve(new Response("{}", { status: 404 }));\n',
+			'utf8',
+		);
+		const run = (tag) => {
+			writeFileSync(output, '', 'utf8');
+			const script = join(scriptsDir, 'release-tag-check.mjs');
+			const result = spawnSync(
+				process.execPath,
+				['--import', pathToFileURL(fetchStub).href, script],
+				{
+					cwd: repo,
+					encoding: 'utf8',
+					timeout: 30_000,
+					env: { ...process.env, GITHUB_REF_NAME: tag, GITHUB_OUTPUT: output },
+				},
+			);
+			return { ...result, output: readFileSync(output, 'utf8') };
+		};
+		const good = run('core-v0.8.0');
+		assert.equal(good.status, 0, good.stderr);
+		assert.equal(good.output, 'name=@sveltesentio/core\npath=packages/core\n');
+		const bad = run('core-v0.9.0');
+		assert.equal(bad.status, 1);
+		assert.equal(bad.output, '');
+		assert.match(bad.stderr, /::error::The checkout holds @sveltesentio\/core@0\.8\.0/u);
+	});
+
+	it('refuses a checkout that holds another version or package name', async () => {
+		await assert.rejects(check('ui-v0.10.2', coreHeld), /holds @sveltesentio\/ui@0\.10\.1/u);
+		await assert.rejects(check('ipc-sockmap-v0.2.3', {}), /holds @sveltesentio\/other@0\.2\.3/u);
+	});
+
+	it('refuses a commit that is not on main', async () => {
+		git('commit', '-q', '--allow-empty', '-m', 'side');
+		await assert.rejects(check('ui-v0.10.1', coreHeld), /not on main/u);
+		git('reset', '-q', '--hard', 'refs/remotes/origin/main');
+	});
+});
+
+describe('the step that starts the publish runs', () => {
+	const steps = () => loadWorkflow().jobs['release-please'].steps;
+	const isStart = (step) => /\bgh workflow run\b/.test(step.run ?? '');
+	let bin;
+
+	before(() => {
+		bin = mkdtempSync(join(tmpdir(), 'release-start-'));
+		const stub = '#!/bin/sh\necho "$*" >>"$CALLS"\ncase "$*" in *"$REFUSE"*) exit 1;; esac\n';
+		writeFileSync(join(bin, 'gh'), stub, 'utf8');
+		chmodSync(join(bin, 'gh'), 0o755);
+	});
+
+	after(() => rmSync(bin, { recursive: true, force: true }));
+
+	function start(outputs, refuse = 'no-such-tag') {
+		const calls = join(bin, 'calls');
+		writeFileSync(calls, '', 'utf8');
+		const env = {
+			...process.env,
+			PATH: `${bin}${delimiter}${process.env.PATH}`,
+			CALLS: calls,
+			REFUSE: refuse,
+			GITHUB_REPOSITORY: 'plurano/sveltesentio',
+			OUTPUTS: JSON.stringify(outputs),
+		};
+		const script = steps().find(isStart).run;
+		const result = spawnSync('bash', ['-e', '-c', script], { env, encoding: 'utf8' });
+		return { ...result, calls: readFileSync(calls, 'utf8').trim().split('\n') };
+	}
+
+	const two = {
+		releases_created: 'true',
+		paths_released: '["packages/core","packages/ui"]',
+		'packages/core--tag_name': 'core-v0.8.0',
+		'packages/ui--tag_name': 'ui-v0.10.1',
+	};
+	const call = (tag) => `workflow run release-please.yml --repo plurano/sveltesentio --ref ${tag}`;
+
+	it('starts one run on each release tag', () => {
+		const result = start(two);
+		assert.equal(result.status, 0, result.stderr);
+		assert.deepEqual(result.calls, [call('core-v0.8.0'), call('ui-v0.10.1')]);
+	});
+
+	it('names a tag whose run did not start, still starts the others and fails', () => {
+		const result = start(two, 'core-v0.8.0');
+		assert.equal(result.status, 1);
+		assert.deepEqual(result.calls, [call('core-v0.8.0'), call('ui-v0.10.1')]);
+		assert.match(result.stdout, /::error::No publish run started for core-v0\.8\.0/u);
+	});
+
+	it('fails when a released path has no tag', () => {
+		const result = start({ ...two, 'packages/ui--tag_name': undefined });
+		assert.notEqual(result.status, 0);
+		assert.deepEqual(result.calls, ['']);
+	});
+});
+
+/** Reasons the publish job could publish something else than its own tag. */
+function publishJobFindings(workflow) {
+	const { publish, 'release-please': release } = workflow.jobs;
+	const steps = publish.steps;
+	const at = (pattern) =>
+		steps.findIndex((step) => pattern.test(`${step.uses ?? ''}\n${step.run ?? ''}`));
+	const publishStep = steps[at(/\bpnpm\b.*\bpublish\b/)];
+	const attestStep = steps[at(/^actions\/attest-build-provenance@/)];
+	const checkout = steps[at(/^actions\/checkout@/)];
+	const checkAt = at(/^node scripts\/release-tag-check\.mjs$/m);
+	const startStep = release.steps.find((step) => /\bgh workflow run\b/.test(step.run ?? ''));
+	const tagOnly =
+		"${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}";
+	const rules = [
+		[publish.if === tagOnly, 'publish job runs outside a tag'],
+		[checkout.with.ref === undefined, 'publish job checks out another ref'],
+		[checkout.with['fetch-depth'] === 0, 'publish job cannot see main'],
+		[
+			publish.permissions['id-token'] === 'write' && publish.permissions.attestations === 'write',
+			'publish job cannot sign',
+		],
+		[
+			steps.indexOf(publishStep) < steps.indexOf(attestStep) &&
+				publishStep.if === undefined &&
+				attestStep.if === undefined,
+			'publish or attestation can be skipped',
+		],
+		[
+			startStep.if === "${{ !cancelled() && steps.release.outputs.releases_created == 'true' }}",
+			'a failed pull request update hides the released tags',
+		],
+		[startStep.env.GH_TOKEN === '${{ github.token }}', 'publish runs start without a token'],
+		[steps.every((step) => !/\bgit (checkout|switch)\b/.test(step.run ?? '')), 'publish job moves'],
+		[steps[checkAt]?.id === 'check' && steps[checkAt].if === undefined, 'tag check missing'],
+		[checkAt < at(/\bpnpm install\b/), 'tag check runs after install'],
+		[/--filter="\$NAME"/.test(publishStep.run), 'publish is not limited to one package'],
+		[publishStep.env.NAME === '${{ steps.check.outputs.name }}', 'publish name is not checked'],
+		[
+			attestStep.with['subject-path'] === '${{ steps.check.outputs.path }}/src/**',
+			'attestation covers other packages',
+		],
+		[release.permissions['id-token'] === undefined, 'release job can sign'],
+		[release.permissions.actions === 'write', 'release job cannot start runs'],
+		[
+			[...steps, ...release.steps].every((step) => !(step.run ?? '').includes('${{')),
+			'expression inside a run script',
+		],
+	];
+	return rules.filter(([holds]) => !holds).map(([, finding]) => finding);
+}
+
+describe('release-please.yml publish job', () => {
+	const find = (workflow, pattern) =>
+		workflow.jobs.publish.steps.find((step) => pattern.test(`${step.uses ?? ''}${step.run ?? ''}`));
+
+	const startOf = (workflow) =>
+		workflow.jobs['release-please'].steps.find((step) => /gh workflow run/.test(step.run ?? ''));
+
+	it('holds for the workflow in this repository', () => {
+		assert.deepEqual(publishJobFindings(loadWorkflow()), []);
+	});
+
+	const planted = [
+		['publish job runs outside a tag', (w) => void (w.jobs.publish.if = "github.ref != ''")],
+		['publish job checks out another ref', (w) => void (find(w, /checkout@/).with.ref = 'main')],
+		['publish job cannot see main', (w) => void delete find(w, /checkout@/).with['fetch-depth']],
+		['publish job cannot sign', (w) => void delete w.jobs.publish.permissions['id-token']],
+		[
+			'publish or attestation can be skipped',
+			(w) => void (find(w, /attest-build/).if = 'success()'),
+		],
+		[
+			'a failed pull request update hides the released tags',
+			(w) => void (startOf(w).if = "${{ steps.release.outputs.releases_created == 'true' }}"),
+		],
+		['publish runs start without a token', (w) => void delete startOf(w).env.GH_TOKEN],
+		['publish job moves', (w) => void w.jobs.publish.steps.push({ run: 'git checkout main' })],
+		['tag check missing', (w) => void delete find(w, /release-tag-check/).id],
+		[
+			'publish is not limited to one package',
+			(w) => void (find(w, /pnpm.*publish/).run = 'pnpm -r publish'),
+		],
+		[
+			'attestation covers other packages',
+			(w) => void (find(w, /attest-build/).with['subject-path'] = 'packages/*/src/**'),
+		],
+		[
+			'release job can sign',
+			(w) => void (w.jobs['release-please'].permissions['id-token'] = 'write'),
+		],
+		[
+			'expression inside a run script',
+			(w) => void w.jobs['release-please'].steps.push({ run: 'echo ${{ github.ref }}' }),
+		],
+	];
+	for (const [finding, plant] of planted) {
+		it(`refuses: ${finding}`, () => {
+			const workflow = loadWorkflow();
+			plant(workflow);
+			assert.deepEqual(publishJobFindings(workflow), [finding]);
+		});
+	}
+});

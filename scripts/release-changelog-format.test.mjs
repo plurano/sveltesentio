@@ -49,6 +49,29 @@ const bareExpression = (value) =>
 		.trim()
 		.replace(/^\$\{\{\s*(.*?)\s*\}\}$/su, '$1');
 
+const FETCH_SHA = /^\s*git\s+fetch\b.*"\$GITHUB_SHA"/;
+const CHECKOUT_CHANGELOGS =
+	/^\s*git\s+checkout\s+"\$GITHUB_SHA"\s+--\s+CHANGELOG\.md\s+'packages\/\*\/CHANGELOG\.md'\s*$/;
+const ANY_GIT_CHECKOUT = /\bgit\s+(?:checkout|switch|restore|reset|pull|merge|worktree)\b/;
+
+function formatCheckoutIsMain(formatJob) {
+	const checkouts = (formatJob?.steps ?? []).filter((entry) =>
+		/\bactions\/checkout@/.test(entry.uses ?? ''),
+	);
+	return checkouts.length === 1 && checkouts[0].with?.ref === 'main';
+}
+
+function takesBranchFilesBySha(runScript) {
+	const lines = String(runScript ?? '').split('\n');
+	const installIdx = lines.findIndex((line) => /\bpnpm\s+install\b/.test(line));
+	const fetchIdx = lines.findIndex((line) => FETCH_SHA.test(line));
+	const checkoutIdx = lines.findIndex((line) => CHECKOUT_CHANGELOGS.test(line));
+	const prettierIdx = lines.findIndex((line) => /\bprettier\b/.test(line));
+	if (installIdx < 0 || fetchIdx <= installIdx) return false;
+	if (checkoutIdx <= fetchIdx || prettierIdx <= checkoutIdx) return false;
+	return lines.every((line, idx) => !ANY_GIT_CHECKOUT.test(line) || idx === checkoutIdx);
+}
+
 /** Findings on how the format job starts: one release branch per package. */
 function branchFindings(source) {
 	const parsed = parse(source);
@@ -66,6 +89,12 @@ function branchFindings(source) {
 	const group = concurrency?.group ?? concurrency;
 	if (group !== undefined && !/\$\{\{\s*github\.ref\s*\}\}/.test(String(group))) {
 		findings.push('format runs of two release branches cancel each other');
+	}
+	const formatStep = (formatJob?.steps ?? []).find((entry) =>
+		/\bprettier\b.*CHANGELOG\.md/.test(entry.run ?? ''),
+	);
+	if (!formatCheckoutIsMain(formatJob) || !takesBranchFilesBySha(formatStep?.run)) {
+		findings.push('format job runs code of the release branch');
 	}
 	return findings;
 }
@@ -141,9 +170,19 @@ const step = (...lines) => lines.map((line) => `${STEP_BODY}${line}`).join('\n')
 const defaultTrigger = "on:\n  push:\n    branches: [main, 'release-please--branches--main*']\n";
 const defaultJobGate =
 	"    if: ${{ startsWith(github.ref, 'refs/heads/release-please--branches--main') }}\n";
+const checkoutAction = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1';
 const setupPnpmAction = 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1';
 
 const formatStepFixture = (extra = {}) => {
+	const checkoutRef = extra.checkoutRef === undefined ? 'main' : extra.checkoutRef;
+	const checkoutStep =
+		checkoutRef === null
+			? `${STEP_START}uses: ${checkoutAction}\n`
+			: `${STEP_START}uses: ${checkoutAction}\n${step('with:', `  ref: ${checkoutRef}`)}\n`;
+	const branchFilesLines = extra.branchFilesLines ?? [
+		'  git fetch --depth=1 origin "$GITHUB_SHA"',
+		`  git checkout "$GITHUB_SHA" -- CHANGELOG.md 'packages/*/CHANGELOG.md'`,
+	];
 	const prettierCmd =
 		extra.prettierCmd ?? "pnpm exec prettier --write CHANGELOG.md 'packages/*/CHANGELOG.md'";
 	const escapeCmd =
@@ -152,7 +191,7 @@ const formatStepFixture = (extra = {}) => {
 	const escapeBeforePrettier = extra.escapeBeforePrettier === true;
 	const includeEscape = extra.includeEscape !== false;
 	const commitLines = extra.commitLines ?? [
-		'  base=$(git rev-parse HEAD)',
+		'  base="$GITHUB_SHA"',
 		`  git diff --name-only -z | while IFS= read -r -d '' path; do`,
 		`    jq -n --arg path "$path" --rawfile text "$path" '{path: $path, contents: ($text | @base64)}'`,
 		`  done | jq -s --arg base "$base" '{query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",`,
@@ -166,6 +205,7 @@ const formatStepFixture = (extra = {}) => {
 			: [`  ${prettierCmd}`, `  ${escapeCmd}`]
 		: [`  ${prettierCmd}`];
 	return (
+		checkoutStep +
 		`${STEP_START}uses: ${setupPnpmAction}\n` +
 		`${STEP_START}name: Format the release change logs\n` +
 		`${step(
@@ -173,6 +213,7 @@ const formatStepFixture = (extra = {}) => {
 			envEntry,
 			'run: |',
 			'  pnpm install --frozen-lockfile',
+			...branchFilesLines,
 			...runAfterInstall,
 			'  # Loop safety: format commit re-triggers push; prettier diff quiet -> exit 0.',
 			'  if git diff --quiet; then',
@@ -307,6 +348,35 @@ describe('release-please.yml changelog format step', () => {
 			'',
 		].join('\n');
 		assert.deepEqual(formatFindings(workflowFixture({ concurrency: perBranch })), []);
+	});
+
+	it('detects when the format job checkout ref is not main', () => {
+		assert.deepEqual(formatFindings(workflowFixture({ checkoutRef: '${{ github.ref }}' })), [
+			'format job runs code of the release branch',
+		]);
+		assert.deepEqual(formatFindings(workflowFixture({ checkoutRef: null })), [
+			'format job runs code of the release branch',
+		]);
+	});
+
+	it('detects when the format step does not take branch files by "$GITHUB_SHA"', () => {
+		assert.deepEqual(formatFindings(workflowFixture({ branchFilesLines: [] })), [
+			'format job runs code of the release branch',
+		]);
+		const byBranch = [
+			'  git fetch --depth=1 origin "$BRANCH"',
+			`  git checkout "$BRANCH" -- CHANGELOG.md 'packages/*/CHANGELOG.md'`,
+		];
+		assert.deepEqual(formatFindings(workflowFixture({ branchFilesLines: byBranch })), [
+			'format job runs code of the release branch',
+		]);
+		const wholeTree = [
+			'  git fetch --depth=1 origin "$GITHUB_SHA"',
+			'  git checkout "$GITHUB_SHA"',
+		];
+		assert.deepEqual(formatFindings(workflowFixture({ branchFilesLines: wholeTree })), [
+			'format job runs code of the release branch',
+		]);
 	});
 
 	it('boundary: release branch gate without expression syntax is accepted', () => {

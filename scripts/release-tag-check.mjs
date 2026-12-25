@@ -1,0 +1,130 @@
+// Checks the release tag a publish run was started on, before anything is
+// published: the tag names a configured package at its own version, sits on
+// main, is not older than the newest version on npm, and every workspace
+// package it depends on is on npm. Writes the package name and path to
+// $GITHUB_OUTPUT.
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+
+const TAG_PATTERN = /^([a-z0-9-]+)-v(\d+\.\d+\.\d+)$/;
+const REGISTRY = 'https://registry.npmjs.org';
+const TIMEOUT_MS = 30_000;
+const WAIT_ATTEMPTS = 20;
+const WAIT_MS = 30_000;
+// A consumer installs these; a dev dependency is never installed from npm.
+const INSTALLED_FIELDS = ['dependencies', 'optionalDependencies', 'peerDependencies'];
+
+function readJson(file) {
+	return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+/** The package a release tag names, from the release configuration. */
+export function releaseOfTag(tag, config) {
+	const match = TAG_PATTERN.exec(tag ?? '');
+	if (match === null) throw new Error(`Not a release tag: ${String(tag)}`);
+	const path = `packages/${match[1]}`;
+	if (!Object.hasOwn(config.packages, path)) {
+		throw new Error(`No package in release-please-config.json for tag ${tag}`);
+	}
+	return { path, name: config.packages[path]['package-name'], version: match[2] };
+}
+
+/** Whether version a is lower than version b; both are plain x.y.z. */
+export function isLower(a, b) {
+	const [left, right] = [a, b].map((version) => version.split('.').map(Number));
+	const index = left.findIndex((part, i) => part !== right[i]);
+	return index >= 0 && left[index] < right[index];
+}
+
+/** The version npm holds under a version or dist-tag; null when it has none. */
+export async function registryVersion(name, selector) {
+	const url = `${REGISTRY}/${name.replace('/', '%2f')}/${selector}`;
+	const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+	if (response.status === 404) return null;
+	if (!response.ok) throw new Error(`npm answered ${response.status} for ${name}@${selector}`);
+	const { version } = await response.json();
+	return version;
+}
+
+/** Workspace packages a consumer of the manifest installs, with their versions. */
+function workspaceDependencies(cwd, config, manifest) {
+	const names = new Set(
+		INSTALLED_FIELDS.flatMap((field) => Object.entries(manifest[field] ?? {}))
+			.filter(([, range]) => range.startsWith('workspace:'))
+			.map(([name]) => name),
+	);
+	const manifests = Object.keys(config.packages).map((path) =>
+		readJson(join(cwd, path, 'package.json')),
+	);
+	return [...names].map((name) => {
+		const found = manifests.find((candidate) => candidate.name === name);
+		if (found === undefined) throw new Error(`Workspace dependency ${name} is not released`);
+		return { name, version: found.version };
+	});
+}
+
+/** Waits for a version on npm; a failed lookup costs one attempt, not the run. */
+async function waitForPackage({ name, version }, lookup, pause) {
+	let cause;
+	for (let attempt = 1; attempt <= WAIT_ATTEMPTS; attempt += 1) {
+		try {
+			if ((await lookup(name, version)) === version) return;
+			cause = undefined;
+		} catch (error) {
+			cause = error;
+		}
+		if (attempt < WAIT_ATTEMPTS) await pause(WAIT_MS);
+	}
+	if (cause !== undefined) {
+		throw new Error(`npm could not be asked for ${name}@${version}: ${cause.message}`, { cause });
+	}
+	throw new Error(`${name}@${version} is not on npm; publish its release tag first`);
+}
+
+function checkCheckout(cwd, release) {
+	const manifest = readJson(join(cwd, release.path, 'package.json'));
+	if (manifest.name !== release.name || manifest.version !== release.version) {
+		const found = `${manifest.name}@${manifest.version}`;
+		throw new Error(`The checkout holds ${found}, not ${release.name}@${release.version}`);
+	}
+	try {
+		execFileSync('git', ['merge-base', '--is-ancestor', 'HEAD', 'refs/remotes/origin/main'], {
+			cwd,
+			stdio: 'pipe',
+			timeout: TIMEOUT_MS,
+		});
+	} catch (error) {
+		throw new Error('The release tag is not on main', { cause: error });
+	}
+	return manifest;
+}
+
+/** Runs every check and returns the package to publish. */
+export async function checkReleaseTag({ tag, cwd, lookup = registryVersion, pause = sleep }) {
+	const config = readJson(join(cwd, 'release-please-config.json'));
+	const release = releaseOfTag(tag, config);
+	const manifest = checkCheckout(cwd, release);
+	const newest = await lookup(release.name, 'latest');
+	if (newest !== null && isLower(release.version, newest)) {
+		throw new Error(`npm already has ${release.name}@${newest}; release a new patch instead`);
+	}
+	const dependencies = workspaceDependencies(cwd, config, manifest);
+	for (const dependency of dependencies) await waitForPackage(dependency, lookup, pause);
+	return release;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	try {
+		const release = await checkReleaseTag({
+			tag: process.env.GITHUB_REF_NAME,
+			cwd: process.cwd(),
+		});
+		appendFileSync(process.env.GITHUB_OUTPUT, `name=${release.name}\npath=${release.path}\n`);
+	} catch (error) {
+		console.error(`::error::${error instanceof Error ? error.message : String(error)}`);
+		process.exitCode = 1;
+	}
+}
