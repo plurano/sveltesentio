@@ -721,8 +721,8 @@ importers:
         specifier: catalog:sveltesentio
         version: 31.3.0
       layerchart:
-        specifier: 2.17.0
-        version: 2.17.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))
+        specifier: 2.17.1
+        version: 2.17.1(svelte@5.63.0(@typescript-eslint/types@8.77.0))
       svelte:
         specifier: catalog:sveltesentio
         version: 5.63.0(@typescript-eslint/types@8.77.0)
@@ -5627,8 +5627,8 @@ packages:
     resolution: {integrity: sha512-W24mElsohe6sKcJrTXGynjRx/mMtRLTGS7FiIYJOue1ODSUmu/Wj8HaQmEo994VXRK+S7kaRBVKs7nfAtGBiXQ==}
     engines: {node: '>=20.0.0'}
 
-  layerchart@2.17.0:
-    resolution: {integrity: sha512-Ee/6HougrG4FV5oaDkpHnH3zmv927XDF9jJmssVmfT32avoF6O+wYtV5GKDP9aaBnL29ZEnkhFsJrJyG16EKvQ==}
+  layerchart@2.17.1:
+    resolution: {integrity: sha512-bBWjEJcTGdlUp5wje1kX/N/+bjRVdHWlSe2boVseqIKKOltAQ//x0SCgGB8K/qa2zLi9ZOkI8CbEHWi2gWXQAw==}
     peerDependencies:
       svelte: ^5.57.0
 
@@ -11628,7 +11628,7 @@ snapshots:
 
   kysely@0.28.21: {}
 
-  layerchart@2.17.0(svelte@5.63.0(@typescript-eslint/types@8.77.0)):
+  layerchart@2.17.1(svelte@5.63.0(@typescript-eslint/types@8.77.0)):
     dependencies:
       '@dagrejs/dagre': 2.0.4
       '@layerstack/svelte-actions': 1.0.1-next.21
