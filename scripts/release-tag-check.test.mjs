@@ -32,6 +32,11 @@ function stubNpm(bin, status, body) {
 	chmodSync(join(bin, 'npm'), 0o755);
 	return `${bin}${delimiter}${process.env.PATH}`;
 }
+// Inside a git hook GIT_DIR names the real repository; the fixture must not reach it.
+for (const name of Object.keys(process.env)) {
+	if (name.startsWith('GIT_')) delete process.env[name];
+}
+const needsShell = { skip: process.platform === 'win32' && 'the stubs are shell scripts' };
 const npmFailure = (code) => JSON.stringify({ error: { code } });
 
 describe('releaseOfTag', () => {
@@ -64,7 +69,7 @@ describe('isLower', () => {
 	});
 });
 
-describe('publishedVersions', () => {
+describe('publishedVersions', needsShell, () => {
 	const path = process.env.PATH;
 	let bin;
 
@@ -252,7 +257,7 @@ describe('checkReleaseTag', () => {
 		assert.equal(time, 660_000);
 	});
 
-	it('writes the outputs of the run on a tag, and none for a refused tag', () => {
+	it('writes the outputs of the run on a tag, and none for a refused tag', needsShell, () => {
 		const output = join(repo, 'github-output');
 		const bin = join(repo, 'bin');
 		mkdirSync(bin);
@@ -290,7 +295,7 @@ describe('checkReleaseTag', () => {
 	});
 });
 
-describe('the step that starts the publish runs', () => {
+describe('the step that starts the publish runs', needsShell, () => {
 	const steps = () => loadWorkflow().jobs['release-please'].steps;
 	const isStart = (step) => /\bgh workflow run\b/.test(step.run ?? '');
 	let bin;
@@ -441,6 +446,14 @@ describe('release-please.yml publish job', () => {
 		[
 			'a failed publish step does not stop the job',
 			(w) => void (find(w, /release-tag-check/)['continue-on-error'] = true),
+		],
+		[
+			'tag check runs after install',
+			(w) => void w.jobs.publish.steps.unshift({ run: 'pnpm install --frozen-lockfile' }),
+		],
+		[
+			'release job cannot start runs',
+			(w) => void delete w.jobs['release-please'].permissions.actions,
 		],
 		[
 			'the tag is not checked again right before publishing',
