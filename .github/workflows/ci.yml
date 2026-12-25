@@ -275,13 +275,15 @@ jobs:
       - *setup_node
       - uses: ./.github/actions/pnpm-install
       # auth, media, shell and apps/docs define `test:e2e`; the filter narrows the run to the affected ones.
+      # One suite at a time: they measure interaction times, which suites sharing the runner distort,
+      # and turbo stops the other running suites when one fails.
       - name: Run end-to-end tests of affected packages
         env:
           TURBO_FILTER: ${{ needs.detect-changes.outputs.turbo_filter }}
         run: |
           if [ -n "$TURBO_FILTER" ]; then
             # shellcheck disable=SC2086
-            pnpm exec turbo run test:e2e $TURBO_FILTER
+            pnpm exec turbo run test:e2e --concurrency=1 $TURBO_FILTER
           else
             pnpm test:e2e
           fi

@@ -179,7 +179,7 @@ Rules:
 | Bundle size (initial JS) | < 150kb gzipped             | rollup-plugin-visualizer (target, not gated yet: [#326](https://github.com/plurano/sveltesentio/issues/326))                                                                                                   |
 | Images                   | WebP/AVIF only, lazy-loaded | eslint-plugin-svelte custom rule (target, not gated yet: [#327](https://github.com/plurano/sveltesentio/issues/327))                                                                                           |
 
-Every end-to-end test fails when a metric its engine can measure reports no value or a value over the budget. Which metrics an engine measures follows from the performance entry types it supports (`PerformanceObserver.supportedEntryTypes`): Chromium all five, Firefox all but CLS. INP needs an interaction, so it is checked only in tests that interact. TTFB and FCP use the "good" thresholds web-vitals ships.
+Every end-to-end test fails when a metric its engine can measure reports no value or a value over the budget. Which metrics an engine measures follows from the performance entry types it supports (`PerformanceObserver.supportedEntryTypes`): Chromium all five, Firefox all but CLS. INP needs an interaction, so it is checked only in tests that interact. TTFB and FCP use the "good" thresholds web-vitals ships. The suites run one at a time (`--concurrency=1`), because suites that share a machine distort each other's times.
 
 All `<img>` must have `loading="lazy"` and `decoding="async"` unless above the fold.
 Font subsetting required for any custom font loaded.
