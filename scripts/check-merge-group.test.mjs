@@ -39,21 +39,22 @@ function neededJobs(job) {
 }
 
 /** Accept only conditions known to hold there: change detection reports a full run. */
-function conditionHolds(job) {
+function conditionHolds(job, doc) {
 	if (job.if === undefined || job.if === 'always()') return true;
-	return job.if === FULL_RUN && neededJobs(job).includes('detect-changes');
+	if (job.if !== FULL_RUN || !neededJobs(job).includes('detect-changes')) return false;
+	return Object.hasOwn(doc.jobs['detect-changes']?.outputs ?? {}, 'has_code_changes');
 }
 
 /**
  * Whether a job runs there. A skipped job skips the whole chain that needs it, also past a job
- * with `always()`: only the job's own `always()` stops that.
+ * with `always()`. The job's own `always()` stops that; other status functions are refused.
  */
 function runsThere({ job, doc }) {
 	if (job.if === 'always()') return true;
 	const queue = [job];
 	const seen = new Set();
 	for (let i = 0; i < queue.length; i++) {
-		if (!conditionHolds(queue[i])) return false;
+		if (!conditionHolds(queue[i], doc)) return false;
 		for (const id of neededJobs(queue[i])) {
 			if (seen.has(id)) continue;
 			if (!Object.hasOwn(doc.jobs, id)) return false;
@@ -64,13 +65,22 @@ function runsThere({ job, doc }) {
 	return true;
 }
 
-/** Whether one workflow reports the check, with no job that could skip it. */
-function reportsCheck({ checks, remoteChecks }, context) {
-	const matching = [
+/** List the callers of a reusable workflow with this name: only a skipped one reports it. */
+function callersNamed({ doc }, context) {
+	return Object.entries(doc.jobs)
+		.filter(([id, job]) => job?.uses !== undefined && (job.name ?? id) === context)
+		.map(([, job]) => ({ job, doc }));
+}
+
+/** Whether the workflows report the check, with no job of that name that could skip. */
+function reportsCheck(publishers, context) {
+	const matching = publishers.flatMap(({ checks, remoteChecks }) => [
 		...checks.filter(({ name }) => name === context),
 		...remoteChecks.filter(({ prefix }) => context !== prefix && context.startsWith(prefix)),
-	];
-	return matching.length > 0 && matching.every(({ sources }) => sources.every(runsThere));
+	]);
+	const sources = matching.flatMap((check) => check.sources);
+	const callers = publishers.flatMap((workflow) => callersNamed(workflow, context));
+	return matching.length > 0 && [...sources, ...callers].every(runsThere);
 }
 
 /** Name the required checks of the ruleset that a merge group skips or never reports. */
@@ -86,7 +96,7 @@ async function missingOnMergeGroup(rootDir) {
 	const publishers = workflows.filter(({ doc }) => runsOnMergeGroup(doc));
 	return rule.parameters.required_status_checks
 		.map(({ context }) => context)
-		.filter((context) => !publishers.some((workflow) => reportsCheck(workflow, context)));
+		.filter((context) => !reportsCheck(publishers, context));
 }
 
 /** A ruleset requiring CI Gate and Extra, with Extra published on the given trigger. */
@@ -148,7 +158,7 @@ describe('required checks on the merge queue', () => {
 		const both = ['pull_request', 'merge_group'];
 		const skipped = { ...job('Helper'), if: "github.event_name == 'pull_request'" };
 		const extra = (fields) => ({
-			helper: skipped,
+			helper: { ...skipped },
 			middle: { ...job('Middle'), needs: 'helper' },
 			extra: { ...job('Extra'), ...fields },
 		});
@@ -159,16 +169,23 @@ describe('required checks on the merge queue', () => {
 		const chain = extra({ needs: 'middle' });
 		chain.middle.if = 'always()';
 		assert.deepEqual(await missingFrom(both, chain), ['Extra']);
+		delete chain.helper.if;
+		assert.deepEqual(await missingFrom(both, chain), []);
+		const second = { ...extra({ needs: ['runs', 'helper'] }), runs: job('Runs') };
+		second.helper = skipped;
+		assert.deepEqual(await missingFrom(both, second), ['Extra']);
 	});
 
 	it('negative: accepts the change detection condition only on a job that needs it', async () => {
 		const both = ['pull_request', 'merge_group'];
-		const jobs = (needs) => ({
-			'detect-changes': job('Detect'),
+		const jobs = (needs, outputs = { has_code_changes: 'true' }) => ({
+			'detect-changes': { ...job('Detect'), outputs },
 			extra: { ...job('Extra'), if: FULL_RUN, ...needs },
 		});
+		const needs = { needs: ['detect-changes'] };
 		assert.deepEqual(await missingFrom(both, jobs({})), ['Extra']);
-		assert.deepEqual(await missingFrom(both, jobs({ needs: ['detect-changes'] })), []);
+		assert.deepEqual(await missingFrom(both, jobs(needs)), []);
+		assert.deepEqual(await missingFrom(both, jobs(needs, { other: 'true' })), ['Extra']);
 	});
 
 	it('negative: names a check whose reusable callee or caller skips', async () => {
@@ -192,6 +209,24 @@ describe('required checks on the merge queue', () => {
 		const both = ['pull_request', 'merge_group'];
 		const jobs = { runs: job('Extra'), skips: { ...job('Extra'), if: false } };
 		assert.deepEqual(await missingFrom(both, jobs), ['Extra']);
+		const { runs, skips } = jobs;
+		const other = { '.github/workflows/other.yml': stringify({ on: both, jobs: { skips } }) };
+		assert.deepEqual(await missingFrom(both, { runs }, 'Extra', other), ['Extra']);
+	});
+
+	it('negative: names a check that a skipped caller with its name reports', async () => {
+		const both = ['pull_request', 'merge_group'];
+		const uses = 'plurano/horistes/.github/workflows/licence.yml@' + 'a'.repeat(40);
+		const jobs = (call) => ({ runs: job('Extra'), call: { name: 'Extra', uses, ...call } });
+		assert.deepEqual(await missingFrom(both, jobs({ if: false })), ['Extra']);
+		assert.deepEqual(await missingFrom(both, jobs({})), []);
+		assert.deepEqual(await missingFrom(both, { call: jobs({}).call }), ['Extra']);
+	});
+
+	it('negative: a longer job name does not report the check', async () => {
+		const both = ['pull_request', 'merge_group'];
+		assert.deepEqual(await missingFrom(both, { extra: job('Extra two') }), ['Extra']);
+		assert.deepEqual(await missingFrom(both, { extra: job('Ext') }), ['Extra']);
 	});
 
 	it('boundary: matches a remote workflow by a full check name only', async () => {
@@ -200,6 +235,8 @@ describe('required checks on the merge queue', () => {
 		assert.deepEqual(await missingFrom('merge_group', jobs, 'Extra / Build'), ['Extra / Build']);
 		const both = ['pull_request', 'merge_group'];
 		assert.deepEqual(await missingFrom(both, jobs, 'Extra / Build'), []);
+		const skipped = { call: { ...jobs.call, if: "github.event_name == 'pull_request'" } };
+		assert.deepEqual(await missingFrom(both, skipped, 'Extra / Build'), ['Extra / Build']);
 		assert.deepEqual(await missingFrom(both, jobs, 'Extra / '), ['Extra / ']);
 	});
 
