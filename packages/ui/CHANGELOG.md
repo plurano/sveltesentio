@@ -2,15 +2,13 @@
 
 ## [0.10.1](https://github.com/plurano/sveltesentio/compare/ui-v0.10.0...ui-v0.10.1) (2026-12-25)
 
-
 ### Bug Fixes
 
-* **media,ui:** move off deprecated Svelte directives ([430a802](https://github.com/plurano/sveltesentio/commit/430a80263e299e6020b3fc538d410c21052cb2a1)), refs [#759](https://github.com/plurano/sveltesentio/issues/759)
-
+- **media,ui:** move off deprecated Svelte directives ([430a802](https://github.com/plurano/sveltesentio/commit/430a80263e299e6020b3fc538d410c21052cb2a1)), refs [#759](https://github.com/plurano/sveltesentio/issues/759)
 
 ### Code Refactoring
 
-* **ui:** share one top-layer dialog shell for Dialog and CommandPalette ([#691](https://github.com/plurano/sveltesentio/issues/691)) ([b5cfec8](https://github.com/plurano/sveltesentio/commit/b5cfec8f45b5bacc13305370603cff3185e3dcaa))
+- **ui:** share one top-layer dialog shell for Dialog and CommandPalette ([#691](https://github.com/plurano/sveltesentio/issues/691)) ([b5cfec8](https://github.com/plurano/sveltesentio/commit/b5cfec8f45b5bacc13305370603cff3185e3dcaa))
 
 ## [0.10.0](https://github.com/plurano/sveltesentio/compare/ui-v0.9.1...ui-v0.10.0) (2026-11-23)
 
