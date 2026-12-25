@@ -3,7 +3,7 @@
 // main, is not older than the newest version on npm, and every workspace
 // package it depends on is on npm. Writes the package name and path to
 // $GITHUB_OUTPUT.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -39,13 +39,28 @@ export function isLower(a, b) {
 	return index >= 0 && left[index] < right[index];
 }
 
+/** The version and the error code in an answer of `npm view --json`. */
+function readAnswer(stdout) {
+	const answer = stdout.trim() === '' ? undefined : JSON.parse(stdout);
+	// npm 12 answers with a list, npm 11 with the bare version.
+	return { version: [answer].flat()[0], code: answer?.error?.code };
+}
+
 /** The version npm holds under a version or dist-tag; null when it has none. */
-export async function registryVersion(name, selector) {
-	const url = `${REGISTRY}/${name.replace('/', '%2f')}/${selector}`;
-	const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-	if (response.status === 404) return null;
-	if (!response.ok) throw new Error(`npm answered ${response.status} for ${name}@${selector}`);
-	const { version } = await response.json();
+export function registryVersion(name, selector) {
+	const wanted = `${name}@${selector}`;
+	// --prefer-online: a repeated question must not be answered from the npm cache.
+	const options = ['version', '--json', '--prefer-online', `--registry=${REGISTRY}`];
+	const result = spawnSync('npm', ['view', wanted, ...options], {
+		encoding: 'utf8',
+		timeout: TIMEOUT_MS,
+	});
+	if (result.error) throw new Error(`npm view ${wanted} did not finish`, { cause: result.error });
+	const { version, code } = readAnswer(result.stdout);
+	if (code === 'E404') return null;
+	if (result.status !== 0 || typeof version !== 'string') {
+		throw new Error(`npm view ${wanted} gave no version (${code ?? `exit ${result.status}`})`);
+	}
 	return version;
 }
 

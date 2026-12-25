@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { parse } from 'yaml';
@@ -55,27 +55,63 @@ describe('isLower', () => {
 });
 
 describe('registryVersion', () => {
-	const answer = (status, body) => (t) =>
-		t.mock.method(globalThis, 'fetch', () =>
-			Promise.resolve(new globalThis.Response(JSON.stringify(body), { status })),
+	const path = process.env.PATH;
+	let bin;
+
+	before(() => {
+		bin = mkdtempSync(join(tmpdir(), 'release-npm-'));
+	});
+
+	afterEach(() => {
+		process.env.PATH = path;
+	});
+
+	after(() => rmSync(bin, { recursive: true, force: true }));
+
+	/** Puts an npm on PATH that records its arguments and gives one answer. */
+	function answer(status, body) {
+		writeFileSync(join(bin, 'answer'), body, 'utf8');
+		const stub = `#!/bin/sh\necho "$*" >'${bin}/calls'\ncat '${bin}/answer'\nexit ${status}\n`;
+		writeFileSync(join(bin, 'npm'), stub, 'utf8');
+		chmodSync(join(bin, 'npm'), 0o755);
+		process.env.PATH = `${bin}${delimiter}${path}`;
+	}
+
+	const failure = (code) => JSON.stringify({ error: { code } });
+
+	it('asks the public registry past the cache and returns the version', () => {
+		answer(0, '["0.10.1"]');
+		assert.equal(registryVersion('@sveltesentio/ui', 'latest'), '0.10.1');
+		assert.equal(
+			readFileSync(join(bin, 'calls'), 'utf8').trim(),
+			'view @sveltesentio/ui@latest version --json --prefer-online --registry=https://registry.npmjs.org',
 		);
-
-	it('asks for the scoped package and returns its version', async (t) => {
-		const fetched = answer(200, { version: '0.10.1' })(t);
-		assert.equal(await registryVersion('@sveltesentio/ui', 'latest'), '0.10.1');
-		const [url, options] = fetched.mock.calls[0].arguments;
-		assert.equal(url, 'https://registry.npmjs.org/@sveltesentio%2fui/latest');
-		assert.ok(options.signal instanceof AbortSignal);
 	});
 
-	it('returns null for a version npm does not hold', async (t) => {
-		answer(404, 'version not found')(t);
-		assert.equal(await registryVersion('@sveltesentio/ui', '9.9.9'), null);
+	it('reads the bare version of npm 11', () => {
+		answer(0, '"0.10.1"');
+		assert.equal(registryVersion('@sveltesentio/ui', '0.10.1'), '0.10.1');
 	});
 
-	it('refuses any other answer instead of reading it as absent', async (t) => {
-		answer(503, {})(t);
-		await assert.rejects(registryVersion('@sveltesentio/ui', 'latest'), /answered 503/u);
+	it('returns null for a version npm does not hold', () => {
+		answer(1, failure('E404'));
+		assert.equal(registryVersion('@sveltesentio/ui', '9.9.9'), null);
+	});
+
+	it('refuses any other answer instead of reading it as absent', () => {
+		answer(1, failure('ECONNREFUSED'));
+		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /ECONNREFUSED/u);
+		answer(1, '');
+		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /exit 1/u);
+		answer(1, '["0.10.1"]');
+		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /exit 1/u);
+		answer(0, '');
+		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /no version/u);
+	});
+
+	it('refuses when npm cannot be started', () => {
+		process.env.PATH = join(bin, 'missing');
+		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /did not finish/u);
 	});
 });
 
@@ -254,7 +290,11 @@ describe('the step that starts the publish runs', () => {
 			OUTPUTS: JSON.stringify(outputs),
 		};
 		const script = steps().find(isStart).run;
-		const result = spawnSync('bash', ['-e', '-c', script], { env, encoding: 'utf8' });
+		const result = spawnSync('bash', ['-e', '-c', script], {
+			env,
+			encoding: 'utf8',
+			timeout: 30_000,
+		});
 		return { ...result, calls: readFileSync(calls, 'utf8').trim().split('\n') };
 	}
 
