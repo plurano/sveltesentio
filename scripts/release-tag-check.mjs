@@ -92,10 +92,12 @@ function workspaceDependencies(cwd, config, manifest) {
 /** Waits for a version on npm; a failed lookup costs one attempt, not the run. */
 async function waitForPackage({ name, version }, { lookup, pause, now, deadline }) {
 	let cause = new Error('the time to wait is used up');
-	for (let attempt = 1; attempt <= WAIT_ATTEMPTS && now() < deadline; attempt += 1) {
+	for (let attempt = 1; attempt <= WAIT_ATTEMPTS; attempt += 1) {
+		// Read the clock once: a time limit of 0 would mean no limit at all.
+		const left = deadline - now();
+		if (left <= 0) break;
 		try {
-			const timeout = Math.min(TIMEOUT_MS, deadline - now());
-			if ((await lookup(name, timeout)).includes(version)) return;
+			if ((await lookup(name, Math.min(TIMEOUT_MS, left))).includes(version)) return;
 			cause = undefined;
 		} catch (error) {
 			cause = error;

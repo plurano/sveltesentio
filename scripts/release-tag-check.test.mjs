@@ -311,6 +311,26 @@ describe('checkReleaseTag', () => {
 		assert.deepEqual(clock.asked[0], ['@sveltesentio/core', 30_000]);
 	});
 
+	it('never asks without a time limit when the deadline passes between two clock reads', async () => {
+		// Every read of the clock takes a millisecond; the pause ends just before the deadline.
+		for (const early of [1, 2, 3, 4]) {
+			const start = 1;
+			let time = 0;
+			const now = () => (time += 1);
+			const asked = [];
+			const lookup = (_name, timeout) => {
+				asked.push(timeout);
+				return Promise.resolve([]);
+			};
+			const pause = () => {
+				time = start + 600_000 - early;
+				return Promise.resolve();
+			};
+			await assert.rejects(checkReleaseTag({ tag: 'ui-v0.10.1', cwd: repo, lookup, pause, now }));
+			assert.ok(asked.length > 0 && asked.every((timeout) => timeout > 0), `${early}: ${asked}`);
+		}
+	});
+
 	it('shares the ten minutes between all dependencies', async () => {
 		// ui appears with the very last question, so none is left for core.
 		const late = (name, { time }) =>
