@@ -75,7 +75,7 @@ export {
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 
 export const RENOVATE_IMAGE =
-	'ghcr.io/renovatebot/renovate:44.227.4@sha256:fe058db9710840a4821f20190b3769e3ce709a049b8640aa2bf5f044969fe702';
+	'ghcr.io/renovatebot/renovate:45.51.2@sha256:a203d6f9232bdc1a6cc3a5294f23ee05e8b4a69b3cad8133b3d7974a18f1fa5f';
 
 export const CONFIG_FILE = 'renovate.json',
 	PLANTED_FILE = 'scripts/check-renovate-config.planted.json',
