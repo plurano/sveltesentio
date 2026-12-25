@@ -34,9 +34,13 @@ export function releaseOfTag(tag, config) {
 	return { path, name: config.packages[path]['package-name'], version: match[2] };
 }
 
-/** Whether version a is lower than version b; both are plain x.y.z. */
+/**
+ * Whether the plain x.y.z version a is lower than the published version b.
+ * b may be a prerelease: it ranks below its own x.y.z and above every lower one,
+ * so its three numbers decide. The semver package is not installed yet here.
+ */
 export function isLower(a, b) {
-	const [left, right] = [a, b].map((version) => version.split('.').map(Number));
+	const [left, right] = [a, b].map((version) => version.split(/[-+]/u)[0].split('.').map(Number));
 	const index = left.findIndex((part, i) => part !== right[i]);
 	return index >= 0 && left[index] < right[index];
 }

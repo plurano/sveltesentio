@@ -8,6 +8,7 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import { after, afterEach, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import semver from 'semver';
 import { parse } from 'yaml';
 
 import { checkReleaseTag, isLower, publishedVersions, releaseOfTag } from './release-tag-check.mjs';
@@ -66,6 +67,17 @@ describe('isLower', () => {
 		assert.equal(isLower('0.10.0', '0.9.9'), false);
 		assert.equal(isLower('0.9.9', '1.0.0'), true);
 		assert.equal(isLower('0.10.0', '0.10.0'), false);
+	});
+
+	it('ranks a published prerelease as the semver package does', () => {
+		assert.equal(isLower('0.10.1', '0.10.2-rc.0'), true);
+		assert.equal(isLower('0.10.1', '0.10.1-rc.0'), false);
+		for (const suffix of ['-rc.0', '-1', '-alpha-2.3', '+build.5', '-rc.1+build.5']) {
+			for (const base of ['0.9.12', '0.10.0', '0.10.1', '0.10.2', '1.0.0']) {
+				const published = `${base}${suffix}`;
+				assert.equal(isLower('0.10.1', published), semver.lt('0.10.1', published), published);
+			}
+		}
 	});
 });
 
@@ -185,6 +197,14 @@ describe('checkReleaseTag', () => {
 	it('refuses a new version below any published one', async () => {
 		const held = { ...coreHeld, '@sveltesentio/ui': ['0.9.0', '0.11.0', '0.10.0'] };
 		await assert.rejects(check('ui-v0.10.1', held), /already has @sveltesentio\/ui@0\.11\.0/u);
+	});
+
+	it('refuses a new version below a published prerelease', async () => {
+		const held = { ...coreHeld, '@sveltesentio/ui': ['0.10.0', '0.10.2-rc.0'] };
+		await assert.rejects(
+			check('ui-v0.10.1', held),
+			/already has @sveltesentio\/ui@0\.10\.2-rc\.0/u,
+		);
 	});
 
 	it('accepts a published version below a newer one, to add its attestation', async () => {
