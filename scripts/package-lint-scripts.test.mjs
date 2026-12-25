@@ -125,6 +125,23 @@ function lintScript(text) {
 	return scripts.lint ?? '';
 }
 
+/** A package without a source file, such as a published pnpm catalog, has nothing to lint. */
+function hasSource(files) {
+	return files.some((file) => SOURCE_EXT.test(file));
+}
+
+describe('hasSource', () => {
+	it('is false for data and documentation only', () => {
+		assert.equal(hasSource([]), false);
+		assert.equal(hasSource(['package.json', 'config.yaml', 'README.md']), false);
+	});
+
+	it('is true for one source file at any depth', () => {
+		assert.equal(hasSource(['config.yaml', 'index.mjs']), true);
+		assert.equal(hasSource(['config.yaml', 'src/lib/A.svelte']), true);
+	});
+});
+
 describe('eslintTargets', () => {
 	it('returns dirs covered by explicit eslint path args', () => {
 		assert.deepEqual(eslintTargets('eslint src/ test/'), ['src', 'test']);
@@ -181,6 +198,10 @@ describe('workspace lint scripts cover every tracked source dir', () => {
 		const fileCount = files.length;
 		for (let i = 0; i < fileCount; i += 1) {
 			const pkgJsonPath = files[i];
+			const relFiles = trackedRelativeToPackage(pkgJsonPath);
+			if (!hasSource(relFiles)) {
+				continue;
+			}
 			const text = readFileSync(join(root, pkgJsonPath), 'utf8');
 			const script = lintScript(text);
 			assert.ok(script.length > 0, `${pkgJsonPath}: missing scripts.lint`);
@@ -188,7 +209,6 @@ describe('workspace lint scripts cover every tracked source dir', () => {
 				eslintTargets(script).length > 0,
 				`${pkgJsonPath}: scripts.lint must invoke eslint`,
 			);
-			const relFiles = trackedRelativeToPackage(pkgJsonPath);
 			const uncovered = unlintedDirs(script, relFiles);
 			const uncoveredCount = uncovered.length;
 			for (let u = 0; u < uncoveredCount; u += 1) {

@@ -111,7 +111,7 @@ make verify-all
 
 ## What this repo is
 
-pnpm monorepo, 19 `@sveltesentio/*` packages. SvelteKit analog of plurano/golusoris. Svelte 5 runes + TypeScript. Compliance: ASVS L2, WCAG 2.2 AA, SLSA L2 (#280 tracks L3), EU CRA, EU AI Act. Pointers: [docs/principles.md](../docs/principles.md) (§2), [docs/ux-principles.md](../docs/ux-principles.md) (§3).
+pnpm monorepo, 19 `@sveltesentio/*` code packages + data-only `packages/versions` (shared pnpm catalog). SvelteKit analog of plurano/golusoris. Svelte 5 runes + TypeScript. Compliance: ASVS L2, WCAG 2.2 AA, SLSA L2 (#280 tracks L3), EU CRA, EU AI Act. Pointers: [docs/principles.md](../docs/principles.md) (§2), [docs/ux-principles.md](../docs/ux-principles.md) (§3).
 
 ## HISS in this repository
 
@@ -140,7 +140,7 @@ Research-first. Before new package/sub-export/API: check `decisions-needed.md`, 
 
 ## Repository layout
 
-Full tree: [docs/architecture/repository-layout.md](../docs/architecture/repository-layout.md). `packages/<name>/` = 19 modules (`src/index.ts` = API, `src/internal/` = off-limits, `AGENTS.md` = per-package rules). `apps/` = storybook, docs, integration, sveltekit-fixture. `.workingdir/` = gitignored state (PLAN, STATE, BACKLOG, `research/`).
+Full tree: [docs/architecture/repository-layout.md](../docs/architecture/repository-layout.md). `packages/<name>/` = 19 modules + `versions` (no code) (`src/index.ts` = API, `src/internal/` = off-limits, `AGENTS.md` = per-package rules). `apps/` = storybook, docs, integration, sveltekit-fixture. `.workingdir/` = gitignored state (PLAN, STATE, BACKLOG, `research/`).
 
 ## Common tasks
 

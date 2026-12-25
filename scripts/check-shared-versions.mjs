@@ -9,6 +9,7 @@
 //   - a version that is not an exact x.y.z;
 //   - an entry in config.yaml in another form than the renovate.json pattern reads;
 //   - a workspace devDependency on a catalog package that bypasses the catalog;
+//   - the catalog in a field that ships: publishing would turn it into an exact pin;
 //   - a catalog entry no workspace manifest uses, so no gate here covers it.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -21,6 +22,7 @@ export const WORKSPACE_FILE = 'pnpm-workspace.yaml';
 export const CONFIG_FILE = 'packages/versions/config.yaml';
 export const CATALOG_NAME = 'sveltesentio';
 const CATALOG_SPEC = `catalog:${CATALOG_NAME}`;
+const PUBLISHED_FIELDS = ['dependencies', 'optionalDependencies', 'peerDependencies'];
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
 const IO_TIMEOUT_MS = 10_000;
 
@@ -62,6 +64,19 @@ function formFindings(config, source) {
 		.map(([name]) => `${CONFIG_FILE}: write ${name} as "    '${name}': x.y.z" for Renovate`);
 }
 
+/** pnpm replaces `catalog:` on publish, so consumers would get an exact pin. */
+function publishedFindings(manifests) {
+	return manifests.flatMap(({ file, manifest }) =>
+		PUBLISHED_FIELDS.flatMap((field) =>
+			Object.entries(manifest[field] ?? {})
+				.filter(([, spec]) => spec === CATALOG_SPEC)
+				.map(
+					([name]) => `${file}: ${field} ${name} uses ${CATALOG_SPEC}, only devDependencies may`,
+				),
+		),
+	);
+}
+
 function usageFindings(catalog, manifests) {
 	const unused = new Set(catalog.keys());
 	const findings = [];
@@ -86,6 +101,7 @@ export function findSharedVersionFindings(workspaceSource, configSource, manifes
 		...versionFindings(workspace, config),
 		...formFindings(config, configSource),
 		...usageFindings(workspace, manifests),
+		...publishedFindings(manifests),
 	];
 }
 

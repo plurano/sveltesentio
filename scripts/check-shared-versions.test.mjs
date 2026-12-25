@@ -83,6 +83,18 @@ describe('findSharedVersionFindings', () => {
 		]);
 	});
 
+	for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+		it(`refuses the catalog in ${field}`, () => {
+			const manifests = [
+				...using('zod'),
+				{ file: 'packages/a/package.json', manifest: { [field]: { zod: CATALOG_SPEC } } },
+			];
+			assert.deepEqual(findSharedVersionFindings(zod, zod, manifests), [
+				`packages/a/package.json: ${field} zod uses ${CATALOG_SPEC}, only devDependencies may`,
+			]);
+		});
+	}
+
 	it('refuses an entry no manifest uses', () => {
 		assert.deepEqual(findSharedVersionFindings(zod, zod, []), [
 			`zod: no workspace manifest uses ${CATALOG_SPEC}, so no gate covers it`,
