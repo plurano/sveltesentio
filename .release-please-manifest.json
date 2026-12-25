@@ -4,7 +4,7 @@
 	"packages/query": "0.6.0",
 	"packages/forms": "0.6.0",
 	"packages/i18n": "0.6.1",
-	"packages/auth": "0.10.1",
+	"packages/auth": "0.10.2",
 	"packages/realtime": "0.8.2",
 	"packages/flow": "0.7.3",
 	"packages/media": "0.6.3",
