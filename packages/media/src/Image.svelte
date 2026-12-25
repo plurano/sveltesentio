@@ -67,6 +67,11 @@ The tested logic lives in `./image` + `./lqip`; this file is a thin view.
 	const ratio = $derived(resolveAspectRatio(width, height));
 
 	let loaded = $state(false);
+
+	/** The load event can fire before hydration, so it is not enough on its own. */
+	function showIfComplete(img: HTMLImageElement): void {
+		if (img.complete) loaded = true;
+	}
 </script>
 
 <div class={['ssentio-image', className]} style:aspect-ratio={ratio}>
@@ -85,6 +90,7 @@ The tested logic lives in `./image` + `./lqip`; this file is a thin view.
 		fetchpriority={loadingAttrs.fetchpriority}
 		decoding={loadingAttrs.decoding}
 		onload={() => (loaded = true)}
+		{@attach showIfComplete}
 	/>
 </div>
 
