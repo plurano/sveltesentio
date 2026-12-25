@@ -18,7 +18,7 @@ import {
 	requiring,
 	validWorkflow,
 } from './check-ruleset.fixtures.mjs';
-import { hasEvent, readContextWorkflows } from './check-ruleset-workflows.mjs';
+import { calledJobs, hasEvent, readContextWorkflows } from './check-ruleset-workflows.mjs';
 
 before(createTempRoot);
 after(removeTempRoot);
@@ -39,6 +39,11 @@ const DETECT_OUTPUT = '${{ steps.changes.outputs.has_code_changes }}';
 const DETECT_ACTION = './.github/actions/detect-affected';
 const DETECT_STEP = { id: 'changes', uses: DETECT_ACTION };
 
+/** Whether a job calls a workflow of this repository. */
+function isLocalCall(job) {
+	return typeof job.uses === 'string' && job.uses.startsWith('./');
+}
+
 /** List the jobs one job waits for. */
 function neededJobs(job) {
 	return [job.needs ?? []].flat();
@@ -56,29 +61,50 @@ function isFullRunDetector(detector) {
 	return steps.length === 1 && steps[0].uses === DETECT_ACTION && !Object.hasOwn(steps[0], 'if');
 }
 
+/** Read a job condition without the optional expression braces around it. */
+function conditionOf(job) {
+	const text = typeof job.if === 'string' ? job.if.trim() : job.if;
+	const wrapped = typeof text === 'string' && text.startsWith('${{') && text.endsWith('}}');
+	return wrapped ? text.slice(3, -2).trim() : text;
+}
+
 /** Accept only conditions known to hold there: change detection reports a full run. */
 function conditionHolds(job, doc) {
-	if (job.if === undefined || job.if === 'always()') return true;
-	if (job.if !== FULL_RUN || !neededJobs(job).includes('detect-changes')) return false;
+	const condition = conditionOf(job);
+	if (condition === undefined || condition === 'always()') return true;
+	if (condition !== FULL_RUN || !neededJobs(job).includes('detect-changes')) return false;
 	return isFullRunDetector(doc.jobs['detect-changes']);
+}
+
+/** List the jobs one source needs, with those of a local workflow they call; null if unread. */
+function requiredSources({ job, doc, documents }) {
+	const required = [];
+	for (const id of neededJobs(job)) {
+		if (!Object.hasOwn(doc.jobs, id)) return null;
+		const needed = { job: doc.jobs[id], doc, documents };
+		const called = isLocalCall(needed.job) ? calledJobs(needed) : [];
+		if (called === null) return null;
+		required.push(needed, ...called);
+	}
+	return required;
 }
 
 /**
  * Whether a job runs there. A skipped job skips the whole chain that needs it, also past a job
  * with `always()`. The job's own `always()` stops that; other status functions are refused.
+ * Every job of a needed local workflow must run, which is stricter than GitHub.
  */
-function runsThere({ job, doc }) {
-	if (job.if === 'always()') return true;
-	const queue = [job];
-	const seen = new Set();
+function runsThere(source) {
+	if (conditionOf(source.job) === 'always()') return true;
+	const queue = [source];
+	const seen = new Set([source.job]);
 	for (let i = 0; i < queue.length; i++) {
-		if (!conditionHolds(queue[i], doc)) return false;
-		for (const id of neededJobs(queue[i])) {
-			if (seen.has(id)) continue;
-			if (!Object.hasOwn(doc.jobs, id)) return false;
-			seen.add(id);
-			queue.push(doc.jobs[id]);
-		}
+		if (!conditionHolds(queue[i].job, queue[i].doc)) return false;
+		const required = requiredSources(queue[i]);
+		if (required === null) return false;
+		const added = required.filter(({ job }) => !seen.has(job));
+		for (const { job } of added) seen.add(job);
+		queue.push(...added);
 	}
 	return true;
 }
@@ -265,6 +291,37 @@ describe('required checks on the merge queue', () => {
 		assert.deepEqual(await missing({}, { if: false }), ['Extra / Build']);
 		const condition = "github.event_name == 'pull_request'";
 		assert.deepEqual(await missing({ if: condition }, {}), ['Extra / Build']);
+	});
+
+	it('negative: names a check that needs a local workflow with a skipping job', async () => {
+		const both = ['pull_request', 'merge_group'];
+		const skipped = { ...job('Build'), if: "github.event_name == 'pull_request'" };
+		const jobs = (needs = 'call') => ({
+			call: { name: 'Call', uses: './.github/workflows/callee.yml' },
+			middle: { ...job('Middle'), needs: 'call' },
+			extra: { ...job('Extra'), needs },
+		});
+		const callee = (jobs, on = { workflow_call: null }) => ({
+			'.github/workflows/callee.yml': stringify({ on, jobs }),
+		});
+		const missing = (target, needs) => missingFrom(both, jobs(needs), 'Extra', target);
+		assert.deepEqual(await missing(callee({ build: job('Build') })), []);
+		for (const needs of ['call', 'middle']) {
+			assert.deepEqual(await missing(callee({ build: skipped }), needs), ['Extra']);
+		}
+		assert.deepEqual(await missing(callee({ runs: job('Runs'), build: skipped })), ['Extra']);
+		const inner = { build: { ...job('Build'), needs: 'absent' } };
+		assert.deepEqual(await missing(callee(inner)), ['Extra']);
+		assert.deepEqual(await missing(callee({ build: job('Build') }, 'push')), ['Extra']);
+		const ends = { ...jobs(), extra: { ...job('Extra'), needs: 'call', if: 'always()' } };
+		assert.deepEqual(await missingFrom(both, ends, 'Extra', callee({ build: skipped })), []);
+	});
+
+	it('boundary: reads a condition with or without expression braces', async () => {
+		const both = ['pull_request', 'merge_group'];
+		assert.deepEqual(await missingWith(both, undefined, { if: '${{ always() }}' }), []);
+		const mixed = '${{ always() }} && ${{ false }}';
+		assert.deepEqual(await missingWith(both, undefined, { if: mixed }), ['Extra']);
 	});
 
 	it('negative: names a check that one of two jobs with its name skips', async () => {
