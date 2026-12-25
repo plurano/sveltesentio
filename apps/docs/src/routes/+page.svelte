@@ -58,7 +58,9 @@
 				{#if pkg.description}
 					<p>{pkg.description}</p>
 				{/if}
-				<a class="npm-link" href={pkg.npmUrl} rel="external noreferrer"> npm ↗ </a>
+				{#if !pkg.isPrivate}
+					<a class="npm-link" href={pkg.npmUrl} rel="external noreferrer"> npm ↗ </a>
+				{/if}
 			</li>
 		{/each}
 	</ul>
