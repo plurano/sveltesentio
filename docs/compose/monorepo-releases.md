@@ -23,8 +23,13 @@ own release job differs from it:
   publishes and attests. No `release-sveltekit.yml` exists here.
 - `release-please-config.json` enables `separate-pull-requests`, opening one
   release pull request per package so a package with a breaking change does not
-  hold back patches of others; a package that needs proof before its release is
-  set to `draft-pull-request` in its config entry.
+  hold back patches of others. `always-update` rebuilds the open ones after each
+  merge, because all of them edit `.release-please-manifest.json`.
+- A package that needs proof before its release is set to `draft-pull-request`
+  in its config entry. The draft state is set once, when the pull request
+  opens: a commit that joins after it was marked ready needs a new proof.
+- Merge `core` first when a package uses something new from it. A published
+  package pins the exact `core` version of its release commit.
 - It attests SLSA provenance at Build Level 2 over the published source files
   and generates one CycloneDX SBOM per run as a workflow artifact.
 - Not in place: an SBOM attached to the release, an SBOM attestation, cosign
@@ -67,10 +72,10 @@ Adding a `.changeset/*.md` file per PR is pure friction that agents
 frequently skip. release-please parses what's already there.
 
 The trade-off: Changesets' batch cadence makes coordinated multi-package
-releases slightly simpler. release-please handles this via
-**component-coordinated** releases (multiple packages in a single
-release PR when their histories all have bumps pending) — good enough
-for this workspace.
+releases slightly simpler. By default release-please puts every package
+with a pending bump into a single release PR. This repository trades that
+for one PR per package and keeps the order by hand; see
+[State in this repository](#state-in-this-repository).
 
 ## Config shape
 

@@ -381,6 +381,16 @@ describe('release-please-config.json', () => {
 		assert.equal(config['separate-pull-requests'], true);
 		assert.equal(config['include-component-in-tag'] ?? true, true);
 	});
+
+	it('rebuilds every open release pull request, as all of them edit the manifest', () => {
+		const config = JSON.parse(readFileSync(releaseConfig, 'utf8'));
+		assert.equal(config['always-update'], true);
+	});
+
+	it('opens the media release pull request as a draft', () => {
+		const config = JSON.parse(readFileSync(releaseConfig, 'utf8'));
+		assert.equal(config.packages['packages/media']['draft-pull-request'], true);
+	});
 });
 
 describe('raw upstream changelog formatting both directions', () => {
