@@ -254,12 +254,17 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
 
   let player = $state<VideoPlayerElement>();
   let video = $state<HlsVideoElement>();
+
+  // One player is one QoE session. The derived values keep it running when the page
+  // reloads the same asset; for another asset, the page mounts a new player.
   const sessionId = crypto.randomUUID();
+  const assetId = $derived(asset.id);
+  const isProtected = $derived(asset.drm !== 'none');
 
   function emitQoe(kind: QoeEvent['kind'], details?: QoeEvent['details']) {
     const event: QoeEvent = {
       sessionId,
-      assetId: asset.id,
+      assetId,
       ts: new Date().toISOString(),
       kind,
       details,
@@ -283,15 +288,15 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
   $effect(() => {
     if (!video) return;
     video.source = {
-      src: `/api/stream/${asset.id}/manifest.m3u8`,
-      ...(asset.drm !== 'none' && {
+      src: `/api/stream/${assetId}/manifest.m3u8`,
+      ...(isProtected && {
         drm: {
           'com.apple.fps': {
-            licenseUrl: `/api/drm/fairplay/${asset.id}`,
+            licenseUrl: `/api/drm/fairplay/${assetId}`,
             serverCertificateUrl: '/api/drm/fairplay/certificate',
           },
-          'com.widevine.alpha': { licenseUrl: `/api/drm/widevine/${asset.id}` },
-          'com.microsoft.playready': { licenseUrl: `/api/drm/playready/${asset.id}` },
+          'com.widevine.alpha': { licenseUrl: `/api/drm/widevine/${assetId}` },
+          'com.microsoft.playready': { licenseUrl: `/api/drm/playready/${assetId}` },
         },
       }),
     };
@@ -315,6 +320,9 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
   });
 </script>
 
+<!-- Closing the tab does not run the effect cleanup above. -->
+<svelte:window onpagehide={() => emitQoe('session_end')} />
+
 <video-player bind:this={player} content-title={asset.title}>
   <video-compat-skin style="--media-scale-unit: 1.25rem">
     <hls-video
@@ -329,6 +337,18 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
   </video-compat-skin>
 </video-player>
 ```
+
+Mount a new player for each asset. SvelteKit keeps a page component when only
+a route parameter changes, so key it:
+
+```svelte
+{#key data.asset.id}
+  <StreamPlayer asset={data.asset} />
+{/key}
+```
+
+Without the key, two assets share one `sessionId`, and the second sends no
+`bitrate_change` if its height matches the first.
 
 - `--media-scale-unit: 1.25rem` enlarges the controls, as `<Player>` does. At
   the default size the time slider is 20 px high, below the 24 px target size
@@ -349,8 +369,9 @@ elements itself. `<hls-video>` licenses FairPlay, Widevine and PlayReady.
 - Segments must be fMP4 (CMAF), see [media-player.md](media-player.md#sources).
 
 `navigator.sendBeacon` for `session_end` survives page unload (close
-tab, navigate away). Other events use `fetch` with `keepalive: true`
-which is similarly resilient.
+tab, navigate away). A page restored from the back/forward cache can send
+`session_end` again for the same session; use the last one. Other events use
+`fetch` with `keepalive: true` which is similarly resilient.
 
 ## Thumbnails on scrubber — WebVTT thumbnail track
 
