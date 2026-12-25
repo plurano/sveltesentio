@@ -22,7 +22,7 @@ function catalogYaml(entries) {
 	return ['catalogs:', `  ${CATALOG_NAME}:`, ...lines, ''].join('\n');
 }
 
-function using(...names) {
+function manifestWith(...names) {
 	const devDependencies = Object.fromEntries(names.map((name) => [name, CATALOG_SPEC]));
 	return [{ file: 'package.json', manifest: { devDependencies } }];
 }
@@ -33,12 +33,12 @@ describe('findSharedVersionFindings', () => {
 	it('accepts equal catalogs whose entries are all used, beside other settings', () => {
 		const other = '  other:\n    left-pad: ^1.0.0\n';
 		const workspace = `packages:\n  - packages/ui\n${zod}${other}`;
-		assert.deepEqual(findSharedVersionFindings(workspace, zod, using('zod')), []);
+		assert.deepEqual(findSharedVersionFindings(workspace, zod, manifestWith('zod')), []);
 	});
 
 	it('ignores peer ranges, runtime dependencies and packages outside the catalog', () => {
 		const manifests = [
-			...using('zod'),
+			...manifestWith('zod'),
 			{ file: 'packages/a/package.json', manifest: { peerDependencies: { zod: '^4.0.0' } } },
 			{ file: 'packages/b/package.json', manifest: { dependencies: { zod: '^4.0.0' } } },
 			{ file: 'packages/c/package.json', manifest: { devDependencies: { yaml: '^2.0.0' } } },
@@ -49,7 +49,7 @@ describe('findSharedVersionFindings', () => {
 	for (const line of ["zod: '4.6.7'", '    zod: 4.6.7', '    "zod": 4.6.7', "      'zod': 4.6.7"]) {
 		it(`refuses the config.yaml entry ${JSON.stringify(line)} that Renovate cannot read`, () => {
 			const config = `catalogs:\n  ${CATALOG_NAME}:\n    ${line}\n`;
-			assert.deepEqual(findSharedVersionFindings(zod, config, using('zod')), [
+			assert.deepEqual(findSharedVersionFindings(zod, config, manifestWith('zod')), [
 				`${CONFIG_FILE}: write zod as "    'zod': x.y.z" for Renovate`,
 			]);
 		});
@@ -58,7 +58,7 @@ describe('findSharedVersionFindings', () => {
 	it('refuses a missing, an extra and a different entry', () => {
 		const workspace = catalogYaml({ a: '1.0.0', b: '2.0.0' });
 		const config = catalogYaml({ b: '2.0.1', c: '3.0.0' });
-		assert.deepEqual(findSharedVersionFindings(workspace, config, using('a', 'b')), [
+		assert.deepEqual(findSharedVersionFindings(workspace, config, manifestWith('a', 'b')), [
 			`a: ${WORKSPACE_FILE} has 1.0.0, ${CONFIG_FILE} has no entry`,
 			`b: ${WORKSPACE_FILE} has 2.0.0, ${CONFIG_FILE} has 2.0.1`,
 			`c: ${WORKSPACE_FILE} has no entry, ${CONFIG_FILE} has 3.0.0`,
@@ -68,7 +68,7 @@ describe('findSharedVersionFindings', () => {
 	for (const version of ['^4.6.7', '4.6', '4.6.7-rc.1', "'*'", "'catalog:'", 'true']) {
 		it(`refuses the version ${version}`, () => {
 			const source = catalogYaml({ zod: version });
-			const findings = findSharedVersionFindings(source, source, using('zod'));
+			const findings = findSharedVersionFindings(source, source, manifestWith('zod'));
 			assert.equal(findings.length, 1);
 			assert.match(findings[0], /^zod: .+ is not an exact x\.y\.z version$/);
 		});
@@ -76,7 +76,7 @@ describe('findSharedVersionFindings', () => {
 
 	it('refuses a devDependency that bypasses the catalog', () => {
 		const manifests = [
-			...using('zod'),
+			...manifestWith('zod'),
 			{ file: 'packages/a/package.json', manifest: { devDependencies: { zod: '^4.6.1' } } },
 		];
 		assert.deepEqual(findSharedVersionFindings(zod, zod, manifests), [
@@ -87,7 +87,7 @@ describe('findSharedVersionFindings', () => {
 	for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
 		it(`refuses the catalog in ${field}`, () => {
 			const manifests = [
-				...using('zod'),
+				...manifestWith('zod'),
 				{ file: 'packages/a/package.json', manifest: { [field]: { zod: CATALOG_SPEC } } },
 			];
 			assert.deepEqual(findSharedVersionFindings(zod, zod, manifests), [
@@ -140,7 +140,7 @@ describe('check-shared-versions CLI', () => {
 		const files = {
 			[WORKSPACE_FILE]: zod,
 			'apps/a/package.json': '{}',
-			'package.json': JSON.stringify(using('zod')[0].manifest),
+			'package.json': JSON.stringify(manifestWith('zod')[0].manifest),
 			'packages/versions/package.json': '{}',
 			...(config === null ? {} : { [CONFIG_FILE]: config }),
 		};
