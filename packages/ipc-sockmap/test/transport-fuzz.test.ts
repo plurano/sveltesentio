@@ -33,8 +33,8 @@ function split(stream: Uint8Array, cuts: readonly number[]): Uint8Array[] {
 }
 
 describe('framing — property fuzzing', () => {
-	it('decodeFrame inverts encodeFrame for any payload sequence', () => {
-		fc.assert(
+	it('decodeFrame inverts encodeFrame for any payload sequence', async () => {
+		await fc.assert(
 			fc.property(payloads, (frames) => {
 				const decoded = decodeFrame(concat(frames.map(encodeFrame)));
 				expect(decoded.map((f) => Array.from(f))).toEqual(frames.map((f) => Array.from(f)));
@@ -42,8 +42,8 @@ describe('framing — property fuzzing', () => {
 		);
 	});
 
-	it('FrameDecoder yields the same frames however the stream is chunked', () => {
-		fc.assert(
+	it('FrameDecoder yields the same frames however the stream is chunked', async () => {
+		await fc.assert(
 			fc.property(payloads, fc.array(fc.nat(), { maxLength: 16 }), (frames, cuts) => {
 				const decoder = new FrameDecoder();
 				const out: number[][] = [];
@@ -59,8 +59,8 @@ describe('framing — property fuzzing', () => {
 		);
 	});
 
-	it('arbitrary bytes either decode or fail as ProblemError', () => {
-		fc.assert(
+	it('arbitrary bytes either decode or fail as ProblemError', async () => {
+		await fc.assert(
 			fc.property(fc.uint8Array({ maxLength: 512 }), (buffer) => {
 				try {
 					decodeFrame(buffer);

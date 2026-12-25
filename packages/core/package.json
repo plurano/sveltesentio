@@ -5,7 +5,7 @@
 		"@types/node": "catalog:sveltesentio",
 		"eslint": "catalog:sveltesentio",
 		"esm-env": "^1.2.2",
-		"fast-check": "^4.10.2",
+		"fast-check": "^5.0.0",
 		"openapi-fetch": "catalog:sveltesentio",
 		"svelte": "catalog:sveltesentio",
 		"svelte-eslint-parser": "catalog:sveltesentio",
