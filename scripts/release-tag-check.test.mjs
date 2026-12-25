@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { after, afterEach, before, describe, it } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
 
@@ -23,6 +23,16 @@ const config = {
 		'packages/ui': { 'package-name': '@sveltesentio/ui' },
 	},
 };
+
+/** Writes an npm that records its arguments and gives one answer; no test asks the registry. */
+function stubNpm(bin, status, body) {
+	writeFileSync(join(bin, 'answer'), body, 'utf8');
+	const stub = `#!/bin/sh\necho "$*" >'${bin}/calls'\ncat '${bin}/answer'\nexit ${status}\n`;
+	writeFileSync(join(bin, 'npm'), stub, 'utf8');
+	chmodSync(join(bin, 'npm'), 0o755);
+	return `${bin}${delimiter}${process.env.PATH}`;
+}
+const npmFailure = (code) => JSON.stringify({ error: { code } });
 
 describe('releaseOfTag', () => {
 	it('reads the package and version, with a dash in the component', () => {
@@ -68,16 +78,10 @@ describe('registryVersion', () => {
 
 	after(() => rmSync(bin, { recursive: true, force: true }));
 
-	/** Puts an npm on PATH that records its arguments and gives one answer. */
-	function answer(status, body) {
-		writeFileSync(join(bin, 'answer'), body, 'utf8');
-		const stub = `#!/bin/sh\necho "$*" >'${bin}/calls'\ncat '${bin}/answer'\nexit ${status}\n`;
-		writeFileSync(join(bin, 'npm'), stub, 'utf8');
-		chmodSync(join(bin, 'npm'), 0o755);
-		process.env.PATH = `${bin}${delimiter}${path}`;
-	}
-
-	const failure = (code) => JSON.stringify({ error: { code } });
+	const answer = (status, body) => {
+		process.env.PATH = path;
+		process.env.PATH = stubNpm(bin, status, body);
+	};
 
 	it('asks the public registry past the cache and returns the version', () => {
 		answer(0, '["0.10.1"]');
@@ -94,12 +98,12 @@ describe('registryVersion', () => {
 	});
 
 	it('returns null for a version npm does not hold', () => {
-		answer(1, failure('E404'));
+		answer(1, npmFailure('E404'));
 		assert.equal(registryVersion('@sveltesentio/ui', '9.9.9'), null);
 	});
 
 	it('refuses any other answer instead of reading it as absent', () => {
-		answer(1, failure('ECONNREFUSED'));
+		answer(1, npmFailure('ECONNREFUSED'));
 		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /ECONNREFUSED/u);
 		answer(1, '');
 		assert.throws(() => registryVersion('@sveltesentio/ui', 'latest'), /exit 1/u);
@@ -222,30 +226,24 @@ describe('checkReleaseTag', () => {
 
 	it('writes the outputs of the run on a tag, and none for a refused tag', () => {
 		const output = join(repo, 'github-output');
-		const fetchStub = join(repo, 'fetch-stub.mjs');
-		writeFileSync(
-			fetchStub,
-			'globalThis.fetch = () => Promise.resolve(new Response("{}", { status: 404 }));\n',
-			'utf8',
-		);
+		const bin = join(repo, 'bin');
+		mkdirSync(bin);
+		const PATH = stubNpm(bin, 1, npmFailure('E404'));
 		const run = (tag) => {
 			writeFileSync(output, '', 'utf8');
 			const script = join(scriptsDir, 'release-tag-check.mjs');
-			const result = spawnSync(
-				process.execPath,
-				['--import', pathToFileURL(fetchStub).href, script],
-				{
-					cwd: repo,
-					encoding: 'utf8',
-					timeout: 30_000,
-					env: { ...process.env, GITHUB_REF_NAME: tag, GITHUB_OUTPUT: output },
-				},
-			);
+			const result = spawnSync(process.execPath, [script], {
+				cwd: repo,
+				encoding: 'utf8',
+				timeout: 30_000,
+				env: { ...process.env, PATH, GITHUB_REF_NAME: tag, GITHUB_OUTPUT: output },
+			});
 			return { ...result, output: readFileSync(output, 'utf8') };
 		};
 		const good = run('core-v0.8.0');
 		assert.equal(good.status, 0, good.stderr);
 		assert.equal(good.output, 'name=@sveltesentio/core\npath=packages/core\n');
+		assert.match(readFileSync(join(bin, 'calls'), 'utf8'), /^view @sveltesentio\/core@latest /u);
 		const bad = run('core-v0.9.0');
 		assert.equal(bad.status, 1);
 		assert.equal(bad.output, '');
@@ -360,6 +358,10 @@ function publishJobFindings(workflow) {
 		[startStep.env.GH_TOKEN === '${{ github.token }}', 'publish runs start without a token'],
 		[steps.every((step) => !/\bgit (checkout|switch)\b/.test(step.run ?? '')), 'publish job moves'],
 		[steps[checkAt]?.id === 'check' && steps[checkAt].if === undefined, 'tag check missing'],
+		[
+			steps.every((step) => step['continue-on-error'] === undefined),
+			'a failed publish step does not stop the job',
+		],
 		[checkAt < at(/\bpnpm install\b/), 'tag check runs after install'],
 		[/--filter="\$NAME"/.test(publishStep.run), 'publish is not limited to one package'],
 		[publishStep.env.NAME === '${{ steps.check.outputs.name }}', 'publish name is not checked'],
@@ -404,6 +406,10 @@ describe('release-please.yml publish job', () => {
 		['publish runs start without a token', (w) => void delete startOf(w).env.GH_TOKEN],
 		['publish job moves', (w) => void w.jobs.publish.steps.push({ run: 'git checkout main' })],
 		['tag check missing', (w) => void delete find(w, /release-tag-check/).id],
+		[
+			'a failed publish step does not stop the job',
+			(w) => void (find(w, /release-tag-check/)['continue-on-error'] = true),
+		],
 		[
 			'publish is not limited to one package',
 			(w) => void (find(w, /pnpm.*publish/).run = 'pnpm -r publish'),
