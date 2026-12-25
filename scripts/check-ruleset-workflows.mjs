@@ -252,19 +252,28 @@ function isResolvableCaller(job, workflowRef) {
 }
 
 /** Resolve one local reusable call against the already-read allow-list, without nesting. */
-function reusableJobNames(job, documents) {
+function reusableJobChecks(job, caller, documents) {
 	if (!isResolvableCaller(job, LOCAL_WORKFLOW_RE)) return [];
 	const callee = documents.get(job.uses.slice(2));
 	if (!callee || !hasEvent(callee.doc?.on, 'workflow_call')) return [];
 	return callee.jobs.flatMap(([id, target]) =>
-		publishedJobNames(id, target).map((name) => `${job.name} / ${name}`),
+		publishedJobNames(id, target).map((name) => ({
+			name: `${job.name} / ${name}`,
+			sources: [caller, { job: target, doc: callee.doc }],
+		})),
 	);
 }
 
-/** Choose ordinary job or single-level reusable resolution without a recursive call graph. */
-function workflowJobNames(id, job, documents) {
+/**
+ * Pair each check name with the jobs that must run for it: the job itself, or a caller and its
+ * callee. Resolves a single reusable level without a recursive call graph.
+ */
+function workflowJobChecks(id, job, doc, documents) {
 	if (!isMapping(job)) return [];
-	return Object.hasOwn(job, 'uses') ? reusableJobNames(job, documents) : publishedJobNames(id, job);
+	const source = { job, doc };
+	return Object.hasOwn(job, 'uses')
+		? reusableJobChecks(job, source, documents)
+		: publishedJobNames(id, job).map((name) => ({ name, sources: [source] }));
 }
 
 /** List workflow files once, bounding directory I/O and refusing oversized inputs. */
@@ -346,11 +355,13 @@ export async function readContextWorkflows(rootDir, findings) {
 		const source = documents.get(relPath);
 		if (!source || !publishesPullRequest(source.doc)) continue;
 		const { doc, jobs } = source;
-		const names = new Set(jobs.flatMap(([id, job]) => workflowJobNames(id, job, documents)));
-		const prefixes = jobs
+		const checks = jobs.flatMap(([id, job]) => workflowJobChecks(id, job, doc, documents));
+		const remoteChecks = jobs
 			.filter(([, job]) => isResolvableCaller(job, REMOTE_WORKFLOW_RE))
-			.map(([, job]) => `${job.name} / `);
-		publishers.push({ relPath, doc, names, prefixes });
+			.map(([, job]) => ({ prefix: `${job.name} / `, sources: [{ job, doc }] }));
+		const names = new Set(checks.map(({ name }) => name));
+		const prefixes = remoteChecks.map(({ prefix }) => prefix);
+		publishers.push({ relPath, doc, names, prefixes, checks, remoteChecks });
 	}
 	return publishers;
 }

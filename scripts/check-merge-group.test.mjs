@@ -1,10 +1,12 @@
 // A required check that no job reports on `merge_group` blocks the merge queue: GitHub waits
 // for it and then drops the pull request. A job that skips itself there counts as passed.
-// This keeps every required check reporting and running on that event.
+// This keeps every required check reporting on that event, from jobs that no job condition or
+// needed job skips there. Step conditions and jobs inside remote workflows are not read.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { stringify } from 'yaml';
 import { IO_TIMEOUT_MS } from './check-platform-legs.mjs';
 import {
 	createTempRoot,
@@ -28,22 +30,44 @@ function runsOnMergeGroup(doc) {
 	return Object.hasOwn(trigger, 'merge_group') && trigger.merge_group === null;
 }
 
-// The job conditions that hold on a merge group: change detection reports a full run there.
-const RUNS_ON_MERGE_GROUP = [
-	undefined,
-	'always()',
-	"needs.detect-changes.outputs.has_code_changes == 'true' || github.event_name == 'push'",
-];
+const FULL_RUN =
+	"needs.detect-changes.outputs.has_code_changes == 'true' || github.event_name == 'push'";
 
-/** Whether a job with any other condition reports this check: GitHub counts its skip as passed. */
-function maySkip(doc, context) {
-	return Object.entries(doc.jobs).some(([id, job]) => {
-		if (RUNS_ON_MERGE_GROUP.includes(job.if)) return false;
-		const name = String(job.name ?? id);
-		const [literal] = name.split('${{');
-		if (literal !== name) return context.startsWith(literal);
-		return context === name || context.startsWith(`${name} / `);
-	});
+/** List the jobs one job waits for. */
+function neededJobs(job) {
+	return [job.needs ?? []].flat();
+}
+
+/** Accept only conditions known to hold there: change detection reports a full run. */
+function conditionHolds(job) {
+	if (job.if === undefined || job.if === 'always()') return true;
+	return job.if === FULL_RUN && neededJobs(job).includes('detect-changes');
+}
+
+/** Whether a job runs there; one skipped job also skips each job that needs it, bar `always()`. */
+function runsThere({ job, doc }) {
+	const queue = [job];
+	const seen = new Set();
+	for (let i = 0; i < queue.length; i++) {
+		if (!conditionHolds(queue[i])) return false;
+		if (queue[i].if === 'always()') continue;
+		for (const id of neededJobs(queue[i])) {
+			if (seen.has(id)) continue;
+			if (!Object.hasOwn(doc.jobs, id)) return false;
+			seen.add(id);
+			queue.push(doc.jobs[id]);
+		}
+	}
+	return true;
+}
+
+/** Whether one workflow reports the check, with no job that could skip it. */
+function reportsCheck({ checks, remoteChecks }, context) {
+	const matching = [
+		...checks.filter(({ name }) => name === context),
+		...remoteChecks.filter(({ prefix }) => context !== prefix && context.startsWith(prefix)),
+	];
+	return matching.length > 0 && matching.every(({ sources }) => sources.every(runsThere));
 }
 
 /** Name the required checks of the ruleset that a merge group skips or never reports. */
@@ -59,15 +83,7 @@ async function missingOnMergeGroup(rootDir) {
 	const publishers = workflows.filter(({ doc }) => runsOnMergeGroup(doc));
 	return rule.parameters.required_status_checks
 		.map(({ context }) => context)
-		.filter(
-			(context) =>
-				!publishers.some(
-					({ doc, names, prefixes }) =>
-						!maySkip(doc, context) &&
-						(names.has(context) ||
-							prefixes.some((prefix) => context !== prefix && context.startsWith(prefix))),
-				),
-		);
+		.filter((context) => !publishers.some((workflow) => reportsCheck(workflow, context)));
 }
 
 /** A ruleset requiring CI Gate and Extra, with Extra published on the given trigger. */
@@ -81,6 +97,25 @@ async function missingWith(
 			ruleset: requiring('Extra'),
 			workflow: gate,
 			workflows: { '.github/workflows/extra.yml': namedWorkflow('Extra', trigger, job) },
+		}),
+	);
+}
+
+/** A minimal runnable job with the given name. */
+function job(name) {
+	return { name, 'runs-on': 'ubuntu-latest', steps: [{ run: 'true' }] };
+}
+
+/** A ruleset requiring CI Gate and one check, published by a workflow with the given jobs. */
+async function missingFrom(trigger, jobs, context = 'Extra', workflows = {}) {
+	return missingOnMergeGroup(
+		await fixture({
+			ruleset: requiring(context),
+			workflow: validWorkflow.replace('jobs:', '  merge_group:\njobs:'),
+			workflows: {
+				'.github/workflows/extra.yml': stringify({ on: trigger, jobs }),
+				...workflows,
+			},
 		}),
 	);
 }
@@ -104,6 +139,61 @@ describe('required checks on the merge queue', () => {
 			assert.deepEqual(await missingWith(both, undefined, { if: condition }), ['Extra']);
 		}
 		assert.deepEqual(await missingWith(both, undefined, { if: 'always()' }), []);
+	});
+
+	it('negative: names a check that a needed job skips', async () => {
+		const both = ['pull_request', 'merge_group'];
+		const skipped = { ...job('Helper'), if: "github.event_name == 'pull_request'" };
+		const extra = (fields) => ({
+			helper: skipped,
+			middle: { ...job('Middle'), needs: 'helper' },
+			extra: { ...job('Extra'), ...fields },
+		});
+		assert.deepEqual(await missingFrom(both, extra({ needs: 'helper' })), ['Extra']);
+		assert.deepEqual(await missingFrom(both, extra({ needs: ['middle'] })), ['Extra']);
+		assert.deepEqual(await missingFrom(both, extra({ needs: 'absent' })), ['Extra']);
+		assert.deepEqual(await missingFrom(both, extra({ needs: ['middle'], if: 'always()' })), []);
+	});
+
+	it('negative: accepts the change detection condition only on a job that needs it', async () => {
+		const both = ['pull_request', 'merge_group'];
+		const jobs = (needs) => ({
+			'detect-changes': job('Detect'),
+			extra: { ...job('Extra'), if: FULL_RUN, ...needs },
+		});
+		assert.deepEqual(await missingFrom(both, jobs({})), ['Extra']);
+		assert.deepEqual(await missingFrom(both, jobs({ needs: ['detect-changes'] })), []);
+	});
+
+	it('negative: names a check whose reusable callee or caller skips', async () => {
+		const both = ['pull_request', 'merge_group'];
+		const callee = (fields) => ({
+			'.github/workflows/callee.yml': stringify({
+				on: { workflow_call: null },
+				jobs: { build: { ...job('Build'), ...fields } },
+			}),
+		});
+		const caller = { name: 'Extra', uses: './.github/workflows/callee.yml' };
+		const missing = (call, target) =>
+			missingFrom(both, { call: { ...caller, ...call } }, 'Extra / Build', callee(target));
+		assert.deepEqual(await missing({}, {}), []);
+		assert.deepEqual(await missing({}, { if: false }), ['Extra / Build']);
+		const condition = "github.event_name == 'pull_request'";
+		assert.deepEqual(await missing({ if: condition }, {}), ['Extra / Build']);
+	});
+
+	it('boundary: ignores an optional matrix job that shares only a name prefix', async () => {
+		const both = ['pull_request', 'merge_group'];
+		const matrix = { strategy: { matrix: { name: ['linux'] } } };
+		const jobs = {
+			required: { ...job('Legs (${{ matrix.name }})'), ...matrix },
+			optional: {
+				...job('Legs (${{ matrix.name }}) optional'),
+				...matrix,
+				if: "github.event_name == 'pull_request'",
+			},
+		};
+		assert.deepEqual(await missingFrom(both, jobs, 'Legs (linux)'), []);
 	});
 
 	it('boundary: accepts both trigger forms and refuses a filtered one', async () => {
