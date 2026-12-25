@@ -1,5 +1,5 @@
 import { render, fireEvent } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import Image from '../src/Image.svelte';
 import { expectNoAxeViolations } from './axe-helper.js';
 
@@ -55,6 +55,31 @@ describe('Image', () => {
 
 		await fireEvent.load(getByRole('img'));
 		expect(container.querySelector('.ssentio-image__lqip')).toBeNull();
+	});
+
+	it('shows an image whose load event fired before hydration', () => {
+		// A strict CSP blocks the inline handler Svelte uses to replay that event.
+		const complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+		try {
+			const { container, getByRole } = render(Image, {
+				src: '/hero.jpg',
+				alt: 'A scenic ridge',
+				placeholder: { color: '#222' },
+			});
+			expect(getByRole('img')).toHaveClass('ssentio-image__img--loaded');
+			expect(container.querySelector('.ssentio-image__lqip')).toBeNull();
+		} finally {
+			complete.mockRestore();
+		}
+	});
+
+	it('keeps an unfinished image hidden until its load event', async () => {
+		const { getByRole } = render(Image, { src: '/hero.jpg', alt: 'A scenic ridge' });
+		const img = getByRole('img');
+		expect(img).not.toHaveClass('ssentio-image__img--loaded');
+
+		await fireEvent.load(img);
+		expect(img).toHaveClass('ssentio-image__img--loaded');
 	});
 
 	it('eager-loads with fetchpriority="high" for a priority hero', () => {
