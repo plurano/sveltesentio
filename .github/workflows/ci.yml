@@ -117,7 +117,7 @@ jobs:
       - run: pnpm check:migration-codemods
       # eslint and prettier are called by name, not through the lint:scripts and format:check
       # package scripts, so the engine's declared-linters audit sees that CI runs them.
-      - run: node_modules/.bin/eslint scripts/
+      - run: node_modules/.bin/eslint scripts/ tools/
       - run: pnpm test:scripts
       - name: Check formatting with prettier
         env:

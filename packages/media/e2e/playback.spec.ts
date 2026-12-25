@@ -1,22 +1,9 @@
-import { expect, test } from '@playwright/test';
-import {
-	installWebVitals,
-	settleWebVitals,
-	webVitalsOverBudget,
-} from '../../../tools/e2e-vitals/web-vitals.ts';
-import { expectState, openPlayer, readState, region } from './player.ts';
+import { expect } from '@playwright/test';
+import { settleWebVitals } from '../../../tools/e2e-vitals/web-vitals.ts';
+import { expectState, openPlayer, readState, region, test } from './player.ts';
 
 // The real `<Player>` playing real media. Assertions read the Video.js store,
 // which reports what the media element confirmed, not what a control shows.
-
-test.beforeEach(async ({ page }) => {
-	await installWebVitals(page);
-});
-
-// Core Web Vitals of the harness page within the docs/principles.md §2.9 budgets.
-test.afterEach(async ({ page }) => {
-	expect(await webVitalsOverBudget(page)).toEqual([]);
-});
 
 for (const name of ['file', 'hls', 'hlsjs', 'audio']) {
 	test(`plays, seeks and pauses the ${name} source`, async ({ page }) => {

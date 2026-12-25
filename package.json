@@ -35,7 +35,7 @@
 		"check:migration-codemods": "node scripts/check-migration-codemods.mjs",
 		"check:renovate-config": "node scripts/check-renovate-config.mjs",
 		"check:workflows": "node scripts/check-workflows.mjs",
-		"lint:scripts": "eslint scripts/",
+		"lint:scripts": "eslint scripts/ tools/",
 		"test:scripts": "node scripts/node-test.mjs \"scripts/*.test.mjs\""
 	},
 	"devDependencies": {
