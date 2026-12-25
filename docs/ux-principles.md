@@ -530,7 +530,7 @@ Every app using the PWA preset must pass:
 
 - BrowserStack / Playwright device emulation for tablet/phone coverage
 - Real device testing on iOS Safari and Android Chrome before each release
-- `@playwright/test` runs the auth, media and shell end-to-end suites against Chromium, Firefox and WebKit in CI (`ci.yml` job `End-to-end`); the auth passkey spec runs in Chromium only, because it needs the CDP WebAuthn virtual authenticator
+- `@playwright/test` runs the auth, media, shell and ui end-to-end suites against Chromium, Firefox and WebKit in CI (`ci.yml` job `End-to-end`); the auth passkey spec runs in Chromium only, because it needs the CDP WebAuthn virtual authenticator
 - `axe-core` accessibility checks on all three engines: every Storybook story (`ci.yml` job `Stories (axe)`) and the shell layout sweep
 - Lighthouse thresholds: performance ≥ 80, accessibility ≥ 95, best-practices ≥ 90, asserted on the production build of the media harness (`packages/media/e2e/lighthouse.spec.ts`, Playwright project `lighthouse` in the `End-to-end` job)
 

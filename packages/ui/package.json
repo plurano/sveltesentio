@@ -8,6 +8,7 @@
 	"description": "shadcn-svelte CLI wrapper, Tailwind 4 preset, design tokens per interface type",
 	"devDependencies": {
 		"@lucide/svelte": "catalog:sveltesentio",
+		"@playwright/test": "catalog:sveltesentio",
 		"@storybook/addon-svelte-csf": "catalog:sveltesentio",
 		"@sveltejs/vite-plugin-svelte": "catalog:sveltesentio",
 		"@sveltesentio/testing": "workspace:*",
@@ -20,6 +21,7 @@
 		"svelte": "catalog:sveltesentio",
 		"svelte-sonner": "catalog:sveltesentio",
 		"typescript": "catalog:sveltesentio",
+		"vite": "catalog:sveltesentio",
 		"vitest": "catalog:sveltesentio"
 	},
 	"exports": {
@@ -198,8 +200,9 @@
 	},
 	"scripts": {
 		"build": "tsc",
-		"lint": "eslint src/ test/",
+		"lint": "eslint src/ test/ e2e/",
 		"test": "vitest run --coverage",
+		"test:e2e": "playwright test --config e2e/playwright.config.ts",
 		"typecheck": "tsc --noEmit -p tsconfig.test.json"
 	},
 	"sideEffects": [

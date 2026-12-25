@@ -1,4 +1,4 @@
-// Playwright settings shared by the end-to-end suites of media and shell.
+// Playwright settings shared by the end-to-end suites of media, shell and ui.
 import type { PlaywrightTestConfig } from '@playwright/test';
 
 /** Test selection, retries and reporter. `testDir` resolves against the config that uses it. */

@@ -53,4 +53,41 @@ register:
         selector: invariants.*
 release:
   e2e:
-    since: 9dfcfcd25386c200b8fbdc719284195aed742e63
+    # The Playwright suites of this workspace, one per package or app.
+    paths:
+      - packages/*/e2e/**
+      - apps/*/e2e/**
+    # The last main commit before the end-to-end cases for the open release pull
+    # requests. Every feat or fix commit after it needs its own case. Commits up to the
+    # release commit 81d6506b are published. The feat and fix commits between that one and
+    # this one, each with its proof:
+    # - a97e39a5 image loaded before hydration: packages/media/e2e/image.spec.ts, red on
+    #   the code before it
+    # - 430a8026 deprecated Svelte directives: packages/media/e2e/carousel.spec.ts and
+    #   packages/ui/e2e/components.spec.ts, both red on the code before it
+    # - d435dabc oauth4webapi 3.8.9: packages/auth/e2e/tests/oidc.spec.ts runs a sign-in
+    #   through it; the update fixed no bug here, so there is no red run
+    # - 5a98e0c1 Video.js 10 player: the packages/media/e2e suite it came with
+    # - 7db98a29 shared web versions: every end-to-end suite runs on them
+    # - 13661dda transitive security updates: lockfile only, proven by the security audit
+    # - 6310117b, 29f29d65, 36d8f710, 7b48a36f, bdd785e5: workflows and repository scripts
+    #   that no package ships, each with its script test
+    since: d60fa6a56429b4f36e9ad3eee65a7e9937d4e980
+  # The release audit takes the first workflow whose job names fit a level. Without these
+  # entries that is ci-sveltekit.yml, a reusable workflow that has no runs of its own.
+  test_levels:
+    unit:
+      paths:
+        - packages/*/test/**
+      job: Test (coverage)
+    e2e:
+      paths:
+        - packages/*/e2e/**
+        - apps/*/e2e/**
+      job: End-to-end
+    a11y:
+      # Every story runs in Chromium, Firefox and WebKit; an axe violation fails the job.
+      paths:
+        - '**/*.stories.svelte'
+      job: Stories (axe)
+      run: pnpm test:stories

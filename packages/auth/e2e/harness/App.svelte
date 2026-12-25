@@ -16,6 +16,7 @@ assert against; nothing here mocks the components or the passkey wrappers.
 	import { ProblemError } from '@sveltesentio/core';
 	import MfaChallenge from '../../src/MfaChallenge.svelte';
 	import MfaEnroll from '../../src/MfaEnroll.svelte';
+	import { createAuthorizationRequest, exchangeAuthorizationCode } from '../../src/oidc.js';
 	import { registerPasskey } from '../../src/passkey.js';
 	import { handleAuthError, MFA_INVALID, MFA_REQUIRED } from '../../src/mfa.js';
 	import type { AuthErrorState } from '../../src/mfa.js';
@@ -57,6 +58,34 @@ assert against; nothing here mocks the components or the passkey wrappers.
 		} else {
 			enrolledCode = null;
 			enrollError = 'That code did not match. Try again.';
+		}
+	}
+
+	// --- OIDC sign-in: the real authorization request and code exchange. The test ---
+	// answers for the provider; `?provider=` lets it point the exchange elsewhere.
+	const provider =
+		new URLSearchParams(window.location.search).get('provider') ?? 'https://id.example';
+	let signInStatus = $state('idle');
+	let authorizationUrl = $state('');
+
+	async function onSignIn(): Promise<void> {
+		signInStatus = 'pending';
+		const client = { clientId: 'e2e', redirectUri: `${window.location.origin}/callback` };
+		try {
+			const request = await createAuthorizationRequest({ ...client, issuer: provider });
+			authorizationUrl = request.url;
+			const tokens = await exchangeAuthorizationCode({
+				...client,
+				tokenEndpoint: `${provider}/token`,
+				jwksUri: `${provider}/jwks`,
+				issuer: provider,
+				code: 'one-time-code',
+				codeVerifier: request.codeVerifier,
+				nonce: request.nonce,
+			});
+			signInStatus = `signed in: ${tokens.access_token}`;
+		} catch (cause) {
+			signInStatus = `refused: ${cause instanceof ProblemError ? cause.title : String(cause)}`;
 		}
 	}
 
@@ -119,6 +148,12 @@ assert against; nothing here mocks the components or the passkey wrappers.
 		<p data-testid="enroll-result" data-enrolled={enrolledCode ?? ''}>
 			{#if enrolledCode}Enrolled: {enrolledCode}{/if}
 		</p>
+	</section>
+
+	<section>
+		<h2>Sign in</h2>
+		<button type="button" onclick={onSignIn}>Sign in with the provider</button>
+		<p data-testid="sign-in" data-authorization-url={authorizationUrl}>{signInStatus}</p>
 	</section>
 
 	<section data-testid="passkey">
