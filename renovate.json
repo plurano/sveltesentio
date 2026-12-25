@@ -82,9 +82,15 @@
 			"groupName": "svelte ecosystem (non-major)"
 		},
 		{
-			"description": "The shared catalog lives in pnpm-workspace.yaml and packages/versions/config.yaml, both with this dependency type. A fix commit makes release-please cut a patch release of @sveltesentio/versions.",
+			"description": "The shared catalog lives in pnpm-workspace.yaml and packages/versions/config.yaml, both with this dependency type. Once release-please releases @sveltesentio/versions, a fix commit cuts a patch release and a feat commit for a major update a minor one.",
 			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
 			"semanticCommitType": "fix"
+		},
+		{
+			"description": "A major update of a shared tool is no patch for the repositories that use the catalog",
+			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
+			"matchUpdateTypes": ["major"],
+			"semanticCommitType": "feat"
 		},
 		{
 			"description": "One pull request for all minor and patch updates of the shared catalog; a major update keeps the group of the rules above",
@@ -93,11 +99,9 @@
 			"groupName": "shared web versions (non-major)"
 		},
 		{
-			"description": "scripts/check-playwright-image.mjs refuses an image tag that differs from the locked playwright version, so the image moves with the catalog",
-			"matchDatasources": ["docker"],
-			"matchDepNames": ["mcr.microsoft.com/playwright"],
-			"matchUpdateTypes": ["minor", "patch"],
-			"groupName": "shared web versions (non-major)",
+			"description": "scripts/check-playwright-image.mjs refuses an image tag that differs from the locked playwright version, so the image and both npm packages move together. They stay out of the shared group because the image has no release-age wait and would turn every other update red until npm playwright has aged.",
+			"matchDepNames": ["@playwright/test", "playwright", "mcr.microsoft.com/playwright"],
+			"groupName": "playwright",
 			"semanticCommitType": "fix"
 		},
 		{

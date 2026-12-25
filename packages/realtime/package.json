@@ -3,7 +3,7 @@
 	"devDependencies": {
 		"@bufbuild/protobuf": "catalog:sveltesentio",
 		"@connectrpc/connect": "catalog:sveltesentio",
-		"@connectrpc/connect-web": "^2.2.0",
+		"@connectrpc/connect-web": "catalog:sveltesentio",
 		"@sveltejs/kit": "catalog:sveltesentio",
 		"@sveltesentio/core": "workspace:*",
 		"svelte": "catalog:sveltesentio",

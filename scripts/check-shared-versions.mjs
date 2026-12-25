@@ -7,6 +7,7 @@
 // consumers load the second. The check refuses:
 //   - an entry that is missing, extra or at another version in config.yaml;
 //   - a version that is not an exact x.y.z;
+//   - an entry in config.yaml in another form than the renovate.json pattern reads;
 //   - a workspace devDependency on a catalog package that bypasses the catalog;
 //   - a catalog entry no workspace manifest uses, so no gate here covers it.
 import { readdir, readFile } from 'node:fs/promises';
@@ -52,6 +53,15 @@ function versionFindings(workspace, config) {
 	return findings;
 }
 
+/** renovate.json reads config.yaml line by line, so an entry has one fixed form. */
+function formFindings(config, source) {
+	const lines = new Set(source.split(/\r?\n/));
+	return [...config]
+		.filter(([, version]) => EXACT_VERSION.test(version))
+		.filter(([name, version]) => !lines.has(`    '${name}': ${version}`))
+		.map(([name]) => `${CONFIG_FILE}: write ${name} as "    '${name}': x.y.z" for Renovate`);
+}
+
 function usageFindings(catalog, manifests) {
 	const unused = new Set(catalog.keys());
 	const findings = [];
@@ -72,7 +82,11 @@ function usageFindings(catalog, manifests) {
 export function findSharedVersionFindings(workspaceSource, configSource, manifests) {
 	const workspace = readCatalog(workspaceSource, WORKSPACE_FILE);
 	const config = readCatalog(configSource, CONFIG_FILE);
-	return [...versionFindings(workspace, config), ...usageFindings(workspace, manifests)];
+	return [
+		...versionFindings(workspace, config),
+		...formFindings(config, configSource),
+		...usageFindings(workspace, manifests),
+	];
 }
 
 function readText(rootDir, file) {

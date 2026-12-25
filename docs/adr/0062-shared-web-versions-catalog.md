@@ -13,7 +13,7 @@ Several repositories use the same web tools and each one updates them on its own
 1. A new package, `@sveltesentio/versions`, publishes one [pnpm catalog](https://pnpm.io/catalogs) with exact versions. Consumers load it as a [config dependency](https://pnpm.io/config-dependencies) and name `catalog:sveltesentio` in `package.json`.
 2. The package is declarative: `package.json` points `pnpm.config` at `config.yaml`, and the consumer's `include` setting names the catalog. It ships no code.
 3. The packages and apps here use the same catalog for their `devDependencies`. Peer ranges of published packages stay as they are.
-4. The catalog stands in `pnpm-workspace.yaml` and in `packages/versions/config.yaml`. Renovate updates both in one pull request with a `fix` commit, which cuts a patch release.
+4. The catalog stands in `pnpm-workspace.yaml` and in `packages/versions/config.yaml`. Renovate updates both in one pull request. Its commit type is `fix`, or `feat` for a major version. The package is private at first; once release-please releases it, these commits cut a patch or a minor release.
 
 ## Alternatives considered
 

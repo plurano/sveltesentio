@@ -54,7 +54,7 @@ Renovate does not read `configDependencies` on its own. Add this to `renovate.js
 
 ## How a version gets here
 
-The packages in this repository install from the same catalog, so its own checks test every version first. Renovate updates the catalog in one pull request for all minor and patch versions, and one per tool family for major versions. The catalog stands in two files, the root [pnpm-workspace.yaml](../../pnpm-workspace.yaml) and [config.yaml](config.yaml); `pnpm check:shared-versions` refuses a difference between them. The reasons are in [ADR-0062](../../docs/adr/0062-shared-web-versions-catalog.md).
+The packages in this repository install from the same catalog, so its own checks test every version first. Renovate updates the catalog in one pull request for all minor and patch versions. Playwright has its own pull request, because its container image must move with it, and so does each major version. The catalog stands in two files, the root [pnpm-workspace.yaml](../../pnpm-workspace.yaml) and [config.yaml](config.yaml); `pnpm check:shared-versions` refuses a difference between them. The reasons are in [ADR-0062](../../docs/adr/0062-shared-web-versions-catalog.md).
 
 ## License
 

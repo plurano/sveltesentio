@@ -198,6 +198,9 @@ catalogs:
     '@connectrpc/connect':
       specifier: 2.4.2
       version: 2.4.2
+    '@connectrpc/connect-web':
+      specifier: 2.4.2
+      version: 2.4.2
     '@eslint/js':
       specifier: 10.0.1
       version: 10.0.1
@@ -246,6 +249,12 @@ catalogs:
     '@typescript-eslint/parser':
       specifier: 8.77.0
       version: 8.77.0
+    '@vitest/browser':
+      specifier: 5.1.2
+      version: 5.1.2
+    '@vitest/browser-playwright':
+      specifier: 5.1.2
+      version: 5.1.2
     '@vitest/coverage-v8':
       specifier: 5.1.2
       version: 5.1.2
@@ -270,6 +279,9 @@ catalogs:
     openapi-typescript:
       specifier: 7.13.0
       version: 7.13.0
+    playwright:
+      specifier: 1.66.1
+      version: 1.66.1
     prettier:
       specifier: 3.10.3
       version: 3.10.3
@@ -498,13 +510,13 @@ importers:
         specifier: catalog:sveltesentio
         version: 26.6.12
       '@vitest/browser':
-        specifier: ^5.0.0
+        specifier: catalog:sveltesentio
         version: 5.1.2(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))(vitest@5.1.2)
       '@vitest/browser-playwright':
-        specifier: ^5.0.0
+        specifier: catalog:sveltesentio
         version: 5.1.2(playwright@1.66.1)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))(vitest@5.1.2)
       playwright:
-        specifier: 1.66.1
+        specifier: catalog:sveltesentio
         version: 1.66.1
       storybook:
         specifier: catalog:sveltesentio
@@ -1071,7 +1083,7 @@ importers:
         specifier: catalog:sveltesentio
         version: 2.4.2(@bufbuild/protobuf@2.17.0)
       '@connectrpc/connect-web':
-        specifier: ^2.2.0
+        specifier: catalog:sveltesentio
         version: 2.4.2(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))
       '@sveltejs/kit':
         specifier: catalog:sveltesentio

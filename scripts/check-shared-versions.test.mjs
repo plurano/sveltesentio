@@ -45,6 +45,15 @@ describe('findSharedVersionFindings', () => {
 		assert.deepEqual(findSharedVersionFindings(zod, zod, manifests), []);
 	});
 
+	for (const line of ["zod: '4.6.7'", '    zod: 4.6.7', '    "zod": 4.6.7', "      'zod': 4.6.7"]) {
+		it(`refuses the config.yaml entry ${JSON.stringify(line)} that Renovate cannot read`, () => {
+			const config = `catalogs:\n  ${CATALOG_NAME}:\n    ${line}\n`;
+			assert.deepEqual(findSharedVersionFindings(zod, config, using('zod')), [
+				`${CONFIG_FILE}: write zod as "    'zod': x.y.z" for Renovate`,
+			]);
+		});
+	}
+
 	it('refuses a missing, an extra and a different entry', () => {
 		const workspace = catalogYaml({ a: '1.0.0', b: '2.0.0' });
 		const config = catalogYaml({ b: '2.0.1', c: '3.0.0' });
