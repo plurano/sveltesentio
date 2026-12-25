@@ -69,10 +69,11 @@ test.describe('OIDC sign-in', () => {
 	});
 
 	test('sends no code to a token endpoint without TLS', async ({ page }) => {
-		const requests: string[] = [];
-		page.on('request', (request) => requests.push(request.url()));
-		await signIn(page, '/?provider=http://id.example');
+		const insecure = 'http://id.example';
+		const origins: string[] = [];
+		page.on('request', (request) => origins.push(new URL(request.url()).origin));
+		await signIn(page, `/?provider=${insecure}`);
 		await expect(page.getByTestId('sign-in')).toHaveText('refused: Token exchange request refused');
-		expect(requests.filter((url) => url.startsWith('http://id.example'))).toEqual([]);
+		expect(origins).not.toContain(insecure);
 	});
 });

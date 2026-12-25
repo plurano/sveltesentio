@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { settleWebVitals } from '../../../tools/e2e-vitals/web-vitals.ts';
 import { test } from './player.ts';
 
 const DELAY_MS = 800;
@@ -19,6 +20,7 @@ test('an image that loaded before hydration becomes visible', async ({ page }) =
 
 	await expect(app).toHaveAttribute('data-hydrated', 'true');
 	await expect(image).toHaveCSS('opacity', '1');
+	await settleWebVitals(page);
 });
 
 test('an image that loads after hydration stays hidden until then', async ({ page }) => {
@@ -32,7 +34,9 @@ test('an image that loads after hydration stays hidden until then', async ({ pag
 
 	const image = page.getByRole('img', { name: 'Test pattern' });
 	await expect(page.locator('#app')).toHaveAttribute('data-hydrated', 'true');
+	await expect(image).not.toHaveClass(/--loaded/);
 	await expect(image).toHaveCSS('opacity', '0');
 	release();
 	await expect(image).toHaveCSS('opacity', '1');
+	await settleWebVitals(page);
 });
