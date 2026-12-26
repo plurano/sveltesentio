@@ -73,7 +73,9 @@ release:
     #   that no package ships, each with its script test
     # - cc86db66 SvelteKit 3.7.0 in the shared catalog: apps/docs/e2e builds and serves the
     #   documentation site with it, green on main in CI run 51868780739; it fixed no bug here
-    since: cc86db669a9a3481adfd8810117e319dd2227d1c
+    # - 7747776e @lucide/svelte 1.96.0 in the shared catalog: packages/ui/e2e/components.spec.ts
+    #   renders icons from it; it fixed no bug here
+    since: 7747776eb846863c7652e6169b9cd7e253f6857a
     # Accepted in an `E2E-Test:` commit trailer. renovate.json writes this id into updates
     # of packages the Playwright suites load. scripts/renovate-e2e-evidence.test.mjs checks
     # those rules; whether a suite loads a listed package is for the reviewer to confirm.

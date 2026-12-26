@@ -97,11 +97,13 @@
 			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
 			"matchDepNames": [
 				"@axe-core/playwright",
+				"@lucide/svelte",
 				"@sveltejs/adapter-static",
 				"@sveltejs/kit",
 				"@sveltejs/vite-plugin-svelte",
 				"axe-core",
 				"svelte",
+				"svelte-sonner",
 				"vite",
 				"zod"
 			],
@@ -114,6 +116,13 @@
 			"matchDepNames": ["oauth4webapi"],
 			"matchUpdateTypes": ["minor", "patch"],
 			"groupName": "oauth4webapi",
+			"commitTrailers": ["E2E-Test: playwright-suites"]
+		},
+		{
+			"description": "The component suite of packages/ui renders markdown through these runtime dependencies",
+			"matchDepNames": ["dompurify", "marked"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "dompurify and marked",
 			"commitTrailers": ["E2E-Test: playwright-suites"]
 		},
 		{
