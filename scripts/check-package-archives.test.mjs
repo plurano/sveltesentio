@@ -216,6 +216,41 @@ describe('check-package-archives', () => {
 			]);
 		});
 
+		describe('a package that only carries pnpm settings', () => {
+			const settings = (overrides = {}) => ({
+				engines: { pnpm: '>=12.26.0' },
+				peerDependencies: undefined,
+				pnpm: { config: './config.yaml' },
+				...overrides,
+			});
+			const withConfig = { 'package/config.yaml': 'catalogs: {}\n' };
+
+			it('needs no node engine and no typescript peer', () => {
+				assert.deepEqual(gapsOf(withConfig, settings()), []);
+			});
+
+			it('needs both as soon as it names code', () => {
+				for (const entryPoint of [{ exports: './src/index.ts' }, { bin: './cli.js' }]) {
+					assert.equal(gapsOf(withConfig, settings(entryPoint)).length, 2);
+				}
+			});
+
+			it('needs both without a pnpm.config', () => {
+				assert.equal(gapsOf(withConfig, settings({ pnpm: {} })).length, 2);
+			});
+
+			it('reports a settings file the archive does not hold', () => {
+				assert.deepEqual(gapsOf({}, settings()), [
+					'pnpm.config names ./config.yaml, not in the archive',
+				]);
+			});
+
+			it('still needs the licence and the address', () => {
+				assert.equal(gapsOf({ ...withConfig, 'package/LICENSE': undefined }, settings()).length, 1);
+				assert.equal(gapsOf(withConfig, settings({ repository: undefined })).length, 1);
+			});
+		});
+
 		it('reports a missing typescript peer', () => {
 			const gap = 'peerDependencies.typescript is undefined, expected ">=5.5 <7"';
 			assert.deepEqual(gapsOf({}, { peerDependencies: undefined }), [gap]);

@@ -8,8 +8,9 @@
 //   - an entry that is missing, extra or at another version in config.yaml;
 //   - a version that is not an exact x.y.z;
 //   - an entry in config.yaml in another form than the renovate.json pattern reads;
+//   - any setting in config.yaml beside that catalog: consumers would inherit it;
 //   - a workspace devDependency on a catalog package that bypasses the catalog;
-//   - the catalog in a field that ships: publishing would turn it into an exact pin;
+//   - any catalog in a field that ships: publishing would turn it into an exact pin;
 //   - a catalog entry no workspace manifest uses, so no gate here covers it.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -64,15 +65,25 @@ function formFindings(config, source) {
 		.map(([name]) => `${CONFIG_FILE}: write ${name} as "    '${name}': x.y.z" for Renovate`);
 }
 
+/** pnpm would apply any other setting in config.yaml to every consumer that includes it. */
+function settingFindings(source) {
+	const settings = parseDocument(source).toJS();
+	const extra = [
+		...Object.keys(settings).filter((key) => key !== 'catalogs'),
+		...Object.keys(settings.catalogs)
+			.filter((key) => key !== CATALOG_NAME)
+			.map((key) => `catalogs.${key}`),
+	];
+	return extra.map((key) => `${CONFIG_FILE}: ${key} may not ship, only catalogs.${CATALOG_NAME}`);
+}
+
 /** pnpm replaces `catalog:` on publish, so consumers would get an exact pin. */
 function publishedFindings(manifests) {
 	return manifests.flatMap(({ file, manifest }) =>
 		PUBLISHED_FIELDS.flatMap((field) =>
 			Object.entries(manifest[field] ?? {})
-				.filter(([, spec]) => spec === CATALOG_SPEC)
-				.map(
-					([name]) => `${file}: ${field} ${name} uses ${CATALOG_SPEC}, only devDependencies may`,
-				),
+				.filter(([, spec]) => typeof spec === 'string' && spec.startsWith('catalog:'))
+				.map(([name, spec]) => `${file}: ${field} ${name} uses ${spec}, only devDependencies may`),
 		),
 	);
 }
@@ -100,6 +111,7 @@ export function findSharedVersionFindings(workspaceSource, configSource, manifes
 	return [
 		...versionFindings(workspace, config),
 		...formFindings(config, configSource),
+		...settingFindings(configSource),
 		...usageFindings(workspace, manifests),
 		...publishedFindings(manifests),
 	];
