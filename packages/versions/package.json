@@ -29,5 +29,5 @@
 		"url": "git+https://github.com/plurano/sveltesentio.git"
 	},
 	"type": "module",
-	"version": "0.0.0"
+	"version": "0.1.0"
 }
