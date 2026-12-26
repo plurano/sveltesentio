@@ -64,7 +64,7 @@ ARIA contract (ADR-0024): `aria-rowcount`/`aria-colcount` reflect **full** filte
 
 - Component tests via Testing Library + Vitest + `vitest-axe`.
 - Visual + interaction stories in Storybook (`apps/storybook`, `@storybook/addon-a11y`).
-- Playwright under `e2e/`, Chromium + Firefox + WebKit: `components.spec.ts` (command palette, virtual list, theme customizer). Svelte compiler warning in repo file -> harness build fails.
+- Playwright under `e2e/`, Chromium + Firefox + WebKit: `components.spec.ts` (command palette, virtual list, theme customizer, icons, toast, markdown). Svelte compiler warning in repo file -> harness build fails.
 - Playwright a11y lane lives in `@sveltesentio/testing` (not here).
 - 70 % coverage floor; higher for primitives consumed by auth / forms surfaces.
 

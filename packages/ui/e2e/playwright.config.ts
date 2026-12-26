@@ -5,8 +5,9 @@ import {
 } from '../../../tools/e2e-config/playwright-base.ts';
 
 // Playwright e2e config for @sveltesentio/ui: the command palette, the virtual
-// list and the theme customizer in Chromium, Firefox and WebKit, against the
-// production build of the page in `e2e/app`. Paths resolve relative to `e2e/`.
+// list, the theme customizer, icons, toasts and markdown in Chromium, Firefox and
+// WebKit, against the production build of the page in `e2e/app`. Paths resolve
+// relative to `e2e/`.
 const PORT = 4321;
 
 export default defineConfig({
