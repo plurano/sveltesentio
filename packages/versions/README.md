@@ -2,8 +2,6 @@
 
 One set of exact versions for the web tools our repositories share: Svelte, SvelteKit, Vite, Vitest, TypeScript, ESLint, Prettier, Playwright, Storybook, commitlint and the packages around them. A repository that uses the set updates one version number instead of one per tool.
 
-> **Not on npm yet.** [package.json](package.json) says `"private": true` until the name exists on the registry.
-
 The package holds data only. [config.yaml](config.yaml) is a [pnpm catalog](https://pnpm.io/catalogs) that pnpm loads as a [config dependency](https://pnpm.io/config-dependencies). It needs pnpm `>=12.26.0` (tested with 12.26.0 and 12.30.1); pnpm 10, npm and Yarn cannot read it.
 
 ## Use it

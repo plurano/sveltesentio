@@ -20,13 +20,13 @@ sveltesentio/
 ├── .release-please-manifest.json   # per-package published version manifest
 ├── renovate.json                   # Renovate dependency updates (Dependency Dashboard issue #42); `pnpm check:renovate-config` validates it with the Renovate image scripts/check-renovate-config.mjs pins by digest
 │
-├── packages/                       # @sveltesentio/* workspace packages — 19 published (`## Packages` in README.md) + 1 private config package
+├── packages/                       # @sveltesentio/* workspace packages — 20 published: 19 code packages (`## Packages` in README.md) + the shared catalog
 │   ├── core/                       # every code package follows this shape:
 │   │   ├── src/index.ts            #   the entire public API (named exports only)
 │   │   ├── src/internal/           #   off-limits to consumers
 │   │   ├── AGENTS.md               #   per-package conventions — read before touching the area
 │   │   └── README.md
-│   ├── versions/                   # shared pnpm catalog (`config.yaml`), private (not on npm yet); no code exports
+│   ├── versions/                   # shared pnpm catalog (`config.yaml`); no code exports
 │   └── …                           # ai · api · auth · charts · collab · emulator · flow · forms · i18n
 │                                   # ipc-sockmap · mcp · media · query · realtime · shell · testing · ui · uploads
 │                                   # Sub-exports (ui/toast, media/player, …) are module subpaths, not directories.

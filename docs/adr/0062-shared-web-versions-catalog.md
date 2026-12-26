@@ -13,7 +13,7 @@ Several repositories use the same web tools and each one updates them on its own
 1. A new package, `@sveltesentio/versions`, publishes one [pnpm catalog](https://pnpm.io/catalogs) with exact versions. Consumers load it as a [config dependency](https://pnpm.io/config-dependencies) and name `catalog:sveltesentio` in `package.json`.
 2. The package is declarative: `package.json` points `pnpm.config` at `config.yaml`, and the consumer's `include` setting names the catalog. It ships no code.
 3. The packages and apps here use the same catalog for their `devDependencies`. Peer ranges of published packages stay as they are.
-4. The catalog stands in `pnpm-workspace.yaml` and in `packages/versions/config.yaml`. Renovate updates both in one pull request. Its commit type is `fix`, or `feat` for a major version. The package is private at first; once release-please releases it, these commits cut a patch or a minor release.
+4. The catalog stands in `pnpm-workspace.yaml` and in `packages/versions/config.yaml`. Renovate updates both in one pull request. Its commit type is `fix`, or `feat` for a major version. release-please releases the package, so these commits cut a patch or a minor release.
 
 ## Alternatives considered
 
@@ -27,6 +27,7 @@ Several repositories use the same web tools and each one updates them on its own
 ## Consequences
 
 - A consumer needs pnpm 12.26.0 or newer. Repositories on npm or pnpm 10 must switch first.
+- The package ships no code, so it has neither the TypeScript peer of [ADR-0020](0020-typescript-6-floor.md) nor the Node engine of [ADR-0021](0021-node-24-floor.md). It declares a pnpm engine instead.
 - Versions are exact, where most `devDependencies` here were ranges. The lockfile resolves to the same versions as before.
 - `pnpm check:shared-versions` refuses a difference between the two files, a range, a `devDependency` that bypasses the catalog, the catalog in a field that ships (`dependencies`, `optionalDependencies`, `peerDependencies`), and an entry nothing here uses.
 - Renovate needs a custom manager in each consumer, because it does not read `configDependencies`. It also needs `postUpdateOptions: ["pnpmDedupe"]`, or the lockfile stays behind. The [package README](../../packages/versions/README.md) holds both.
