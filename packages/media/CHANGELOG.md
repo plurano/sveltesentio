@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.0](https://github.com/plurano/sveltesentio/compare/media-v0.6.3...media-v0.7.0) (2026-12-26)
+
+### ⚠ BREAKING CHANGES
+
+- **media:** the Player component needs the peer dependency @videojs/html 10.10 or later instead of vidstack and hls.js. The exports actionForKey, applyTransportAction, clampVolume and the type PlayerAction are gone. HLS streams with MPEG-TS or AES-128 segments need the hlsElement prop. CSS for the old controls no longer matches. The [migration guide](https://github.com/plurano/sveltesentio/blob/main/docs/migrations/vidstack-to-videojs-10.md) lists every step.
+
+### Features
+
+- **media:** replace vidstack with Video.js 10 ([#760](https://github.com/plurano/sveltesentio/issues/760)) ([5a98e0c](https://github.com/plurano/sveltesentio/commit/5a98e0c1256d0518dc4b44c959c72c47b1028931))
+
+### Bug Fixes
+
+- **media,ui:** move off deprecated Svelte directives ([#758](https://github.com/plurano/sveltesentio/issues/758)) ([430a802](https://github.com/plurano/sveltesentio/commit/430a80263e299e6020b3fc538d410c21052cb2a1))
+- **media:** show an image that loaded before hydration ([#782](https://github.com/plurano/sveltesentio/issues/782)) ([a97e39a](https://github.com/plurano/sveltesentio/commit/a97e39a5c2a3f2465458dc0a00b3a839973dadf3))
+
 ## [0.6.3](https://github.com/plurano/sveltesentio/compare/media-v0.6.2...media-v0.6.3) (2026-11-22)
 
 ### Bug Fixes
