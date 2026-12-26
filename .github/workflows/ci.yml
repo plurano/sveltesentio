@@ -14,7 +14,7 @@ permissions:
 
 # The engine commit every hook, Makefile target and hosted job runs (.config/lefthook/engine.sh reads it).
 env:
-  PRAETOR_REF: cadb54003f6c0f29decfb10b34f98790bd1e27f5
+  PRAETOR_REF: 7512d8982f4d9604057f4d72966d392a87388dda
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
