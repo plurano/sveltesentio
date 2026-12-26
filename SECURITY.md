@@ -18,18 +18,21 @@ with a `Migration:` footer.
 
 ## Supply chain
 
-State measured on 2026-10-11 against the last release (2026-06-20). Releases are:
+State measured on 2026-12-26 against the newest release of every package. Releases are:
 
 - Built in CI from `main` with every GitHub Action pinned to a commit SHA.
 - Attested with [SLSA](https://slsa.dev/) provenance at Build Level 2: the
-  release job signs a GitHub artifact attestation over the published source
+  publish job signs a GitHub artifact attestation over the published source
   files (`packages/*/src/**`).
+- Published with npm provenance: the newest version of all 19 packages shows an
+  SLSA provenance attestation in the npm registry
+  (`npm view @sveltesentio/ui dist.attestations`).
 
 Verify a file of a published package against its attestation:
 
 ```bash
-# From a checkout of the release tag, for example core-v0.3.0:
-gh attestation verify packages/core/src/index.ts --repo plurano/sveltesentio
+# From a checkout of the release tag, for example ui-v0.10.1:
+gh attestation verify packages/ui/src/index.ts --repo plurano/sveltesentio
 ```
 
 Not in place yet, tracked in
@@ -40,9 +43,7 @@ Not in place yet, tracked in
   exception (rule `HISS-11` in `.standards.yaml`) records the gap and expires
   on 2027-01-09.
 - **cosign signatures.** No release carries a signature or certificate file.
-- **npm provenance.** The release job requests it, but none of the 19 published
-  package versions shows a provenance attestation in the registry.
-- **SBOM.** The release job generates a CycloneDX SBOM as a workflow artifact
+- **SBOM.** The publish job generates a CycloneDX SBOM as a workflow artifact
   that expires with the run. It is not attached to the release.
 
 ## Dependencies
