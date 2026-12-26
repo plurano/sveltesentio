@@ -8,7 +8,7 @@ catalogs:
     '@connectrpc/connect-web': 2.4.2
     '@eslint/js': 10.0.1
     '@inlang/paraglide-js': 3.5.1
-    '@lucide/svelte': 1.95.0
+    '@lucide/svelte': 1.96.0
     '@playwright/test': 1.66.1
     '@storybook/addon-a11y': 10.6.11
     '@storybook/addon-svelte-csf': 5.1.6
