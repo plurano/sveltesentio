@@ -57,10 +57,9 @@ release:
     paths:
       - packages/*/e2e/**
       - apps/*/e2e/**
-    # The last main commit before the end-to-end cases for the open release pull
-    # requests. Every feat or fix commit after it needs its own case. Commits up to the
-    # release commit 81d6506b are published. The feat and fix commits between that one and
-    # this one, each with its proof:
+    # Every feat or fix commit after this one needs its own case or a trailer. Commits up
+    # to the release commit 81d6506b are published. The feat and fix commits after that one,
+    # up to and including this one, each with its proof:
     # - a97e39a5 image loaded before hydration: packages/media/e2e/image.spec.ts, red on
     #   the code before it
     # - 430a8026 deprecated Svelte directives: packages/media/e2e/carousel.spec.ts and
@@ -72,7 +71,15 @@ release:
     # - 13661dda transitive security updates: lockfile only, proven by the security audit
     # - 6310117b, 29f29d65, 36d8f710, 7b48a36f, bdd785e5: workflows and repository scripts
     #   that no package ships, each with its script test
-    since: d60fa6a56429b4f36e9ad3eee65a7e9937d4e980
+    # - cc86db66 SvelteKit 3.7.0 in the shared catalog: apps/docs/e2e builds and serves the
+    #   documentation site with it, green on main in CI run 51868780739; it fixed no bug here
+    since: cc86db669a9a3481adfd8810117e319dd2227d1c
+    # Accepted in an `E2E-Test:` commit trailer. renovate.json writes this id into updates
+    # of packages the Playwright suites load. scripts/renovate-e2e-evidence.test.mjs checks
+    # those rules; whether a suite loads a listed package is for the reviewer to confirm.
+    # The End-to-end job runs the suites and is part of the required CI Gate.
+    tests:
+      - playwright-suites
   # The release audit takes the first workflow whose job names fit a level. Without these
   # entries that is ci-sveltekit.yml, a reusable workflow that has no runs of its own.
   test_levels:
