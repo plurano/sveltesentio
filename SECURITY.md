@@ -4,7 +4,7 @@
 
 Please **do not** open public GitHub issues for security vulnerabilities.
 
-Prefer a [private GitHub Security Advisory](https://github.com/lusoris/sveltesentio/security/advisories/new).
+Prefer a [private GitHub Security Advisory](https://github.com/plurano/sveltesentio/security/advisories/new).
 Alternative: email `lusoris@pm.me`.
 
 We aim to acknowledge within 48 hours and provide a remediation plan within 7 days.
@@ -28,7 +28,19 @@ State measured on 2026-12-26 against the newest release of every package. Releas
   SLSA provenance attestation in the npm registry
   (`npm view @sveltesentio/ui dist.attestations`).
 
-Verify a file of a published package against its attestation:
+Verify the packages your app installed. In a project installed with npm, run:
+
+```bash
+npm audit signatures
+```
+
+npm checks every downloaded package against its registry signature and its
+provenance attestation, and prints how many it verified. It exits with an error
+when a signature or an attestation does not match. To see the source repository
+and the workflow of one package, open its npm page or run
+`npm audit signatures --json --include-attestations`.
+
+Verify one source file against the GitHub attestation of its release:
 
 ```bash
 # From a checkout of the release tag, for example ui-v0.10.1:
