@@ -57,10 +57,9 @@ release:
     paths:
       - packages/*/e2e/**
       - apps/*/e2e/**
-    # The last main commit before the end-to-end cases for the open release pull
-    # requests. Every feat or fix commit after it needs its own case. Commits up to the
-    # release commit 81d6506b are published. The feat and fix commits between that one and
-    # this one, each with its proof:
+    # Every feat or fix commit after this one needs its own case or a trailer. Commits up
+    # to the release commit 81d6506b are published. The feat and fix commits after that one,
+    # up to and including this one, each with its proof:
     # - a97e39a5 image loaded before hydration: packages/media/e2e/image.spec.ts, red on
     #   the code before it
     # - 430a8026 deprecated Svelte directives: packages/media/e2e/carousel.spec.ts and

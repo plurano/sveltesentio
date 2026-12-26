@@ -125,7 +125,7 @@
 		{
 			"description": "Every suite runs on these packages and in this image",
 			"matchDepNames": ["@playwright/test", "playwright", "mcr.microsoft.com/playwright"],
-			"matchUpdateTypes": ["minor", "patch"],
+			"matchUpdateTypes": ["minor", "patch", "digest"],
 			"groupName": "playwright",
 			"commitTrailers": ["E2E-Test: playwright-suites"]
 		},

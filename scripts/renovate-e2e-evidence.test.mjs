@@ -1,7 +1,7 @@
 // The release gate fails a release pull request while a `fix` or `feat` commit has no
 // end-to-end evidence. Renovate cannot add a test, so renovate.json writes an `E2E-Test:`
 // trailer into updates of packages the Playwright suites load. These tests hold the trailer
-// to a declared id, to minor and patch updates, to a group without other updates and to
+// to a declared id, to minor, patch and digest updates, to a group without other updates and to
 // packages that a workspace with a suite depends on. They cannot see whether a suite loads
 // such a package; the review of renovate.json decides that.
 import assert from 'node:assert/strict';
@@ -47,15 +47,22 @@ async function readSuiteDependencies() {
 const evidenceIds = (rule) =>
 	(rule.commitTrailers ?? []).flatMap((trailer) => TRAILER.exec(trailer)?.[1] ?? []);
 
-const MINOR = new Set(['minor', 'patch']);
+// A digest update rebuilds the Playwright image under the same version.
+const COVERED = new Set(['minor', 'patch', 'digest']);
+
+// Renovate reads any other selector as a glob, a /regex/ or a !negation. Those may match
+// any package here, so they never count as proof.
+const isLiteral = (name) => /^[@\w][\w./-]*$/.test(name);
 
 /** True when `other` can match only packages that `names` lists. */
 const within = (other, names) =>
-	other.matchDepNames?.every((name) => names.includes(name)) ?? false;
+	other.matchDepNames?.every((name) => isLiteral(name) && names.includes(name)) ?? false;
 
-/** True when `other` can match none of the packages that `names` lists. */
+/** True when `other` can match none of the packages that `names` lists, or no covered update. */
 const apart = (other, names) =>
-	other.matchDepNames?.every((name) => !names.includes(name)) ?? false;
+	other.matchDepNames?.every((name) => isLiteral(name) && !names.includes(name)) ||
+	other.matchUpdateTypes?.every((type) => !COVERED.has(type)) ||
+	false;
 
 /**
  * Renovate takes the trailers of a group from one of its updates, so a group with evidence
@@ -84,9 +91,9 @@ function ruleProblems(packageRules, rule, declared, dependencies) {
 		...names
 			.filter((name) => !dependencies.has(name))
 			.map((name) => `no workspace with a suite depends on ${name}`),
-		...(types.length > 0 && types.every((type) => MINOR.has(type))
+		...(types.length > 0 && types.every((type) => COVERED.has(type))
 			? []
-			: ['more than minor and patch updates']),
+			: ['an uncovered update type']),
 		...(mixesGroups(packageRules, rule) ? ['a group with other updates'] : []),
 	];
 }
@@ -124,6 +131,7 @@ describe('end-to-end evidence of Renovate commits', () => {
 			{ matchDepNames: ['loaded'], groupName: 'own' },
 			rule,
 			{ matchDepNames: ['x'], groupName: 'x', commitTrailers: ['Refs: x'] },
+			{ matchDepTypes: ['catalog'], matchUpdateTypes: ['major'], groupName: 'majors' },
 		];
 		assert.deepEqual(findProblems({ packageRules }, ['known'], known), []);
 	});
@@ -145,17 +153,23 @@ describe('end-to-end evidence of Renovate commits', () => {
 		],
 		[
 			'major updates',
-			'more than minor and patch updates',
+			'an uncovered update type',
 			[{ ...rule, matchUpdateTypes: ['minor', 'major'] }],
 		],
 		[
 			'missing update types',
-			'more than minor and patch updates',
+			'an uncovered update type',
 			[{ ...rule, matchUpdateTypes: undefined }],
 		],
 		['a missing group', mixed, [{ ...rule, groupName: undefined }]],
 		['a shared group', mixed, [{ matchDepNames: ['eslint'], groupName: 'own' }, rule]],
 		['a later regrouping', mixed, [rule, { matchDepTypes: ['catalog'], groupName: 'all' }]],
+		...['load*', '/^load/', '!other', '{loaded,x}', '@(loaded|x)', 'load?d'].map((selector) => [
+			`a later regrouping through ${selector}`,
+			mixed,
+			[rule, { matchDepNames: [selector], groupName: 'all' }],
+		]),
+		['a pattern in the same group', mixed, [{ matchDepNames: ['load*'], groupName: 'own' }, rule]],
 		[
 			'a trailer for every update',
 			'a trailer outside the package rules',
