@@ -29,18 +29,10 @@ const config: StorybookConfig = {
 	stories: ['../../../packages/*/src/**/*.stories.@(svelte|ts)'],
 	// Media for the player stories, shared with the end-to-end tests of that package.
 	staticDirs: [{ from: '../../../packages/media/e2e/app/public/media', to: '/media' }],
-	addons: ['@storybook/addon-a11y', '@storybook/addon-svelte-csf', '@storybook/addon-vitest'],
+	addons: ['@storybook/addon-a11y', '@storybook/addon-vitest'],
 	framework: {
 		name: '@storybook/svelte-vite',
-		options: {
-			// Storybook's bundled svelte-docgen plugin filters on /\.svelte$/, which
-			// also matches `*.stories.svelte` and then runs rolldown's JS parser on
-			// the RAW (uncompiled) story source — it chokes on `<script module>`
-			// (RolldownError: Unexpected token). Disabling docgen sidesteps that
-			// upstream ordering bug; the stories themselves carry argTypes, so
-			// autodocs still render. Re-enable once the plugin excludes story files.
-			docgen: false,
-		},
+		options: {},
 	},
 	core: {
 		disableTelemetry: true,
@@ -62,14 +54,12 @@ const config: StorybookConfig = {
 		}
 
 		// `@storybook/svelte-vite` does NOT add `@sveltejs/vite-plugin-svelte`; the
-		// user must. By the time this viteFinal runs, the addon-svelte-csf preset
-		// has ALREADY appended its `storybook:addon-svelte-csf` transform LAST. That
+		// user must. By the time this viteFinal runs, the `@storybook/svelte-vite`
+		// preset has ALREADY appended its `storybook:svelte-csf` transform LAST. That
 		// transform calls `this.parse(compiledCode)` and requires the svelte plugin
 		// to have ALREADY compiled `*.stories.svelte` to JS — so svelte() must sit
-		// BEFORE it, not after. Splice it in just ahead of the addon transform.
-		const csfIndex = plugins.findIndex(
-			(plugin) => pluginName(plugin) === 'storybook:addon-svelte-csf',
-		);
+		// BEFORE it, not after. Splice it in just ahead of the Svelte CSF transform.
+		const csfIndex = plugins.findIndex((plugin) => pluginName(plugin) === 'storybook:svelte-csf');
 		const sveltePlugins = svelte();
 		const insertAt = csfIndex === -1 ? plugins.length : csfIndex;
 		viteConfig.plugins = [...plugins.slice(0, insertAt), sveltePlugins, ...plugins.slice(insertAt)];

@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/svelte-vite';
 	import Carousel from './Carousel.svelte';
 
 	// `embla-carousel-svelte` is an OPTIONAL peer and is NOT installed in this

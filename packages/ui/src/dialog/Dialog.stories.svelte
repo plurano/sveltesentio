@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/svelte-vite';
 	import Dialog from './Dialog.svelte';
 	import Button from '../button/Button.svelte';
 	import { assertCentreHit, waitForElement } from '../../test/top-layer-probe.js';

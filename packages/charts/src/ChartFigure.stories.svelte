@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/svelte-vite';
 	import ChartFigure from './ChartFigure.svelte';
 	import {
 		dayAccessors as accessors,

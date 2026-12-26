@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/svelte-vite';
 	import { ProblemError } from '@sveltesentio/core';
 	import MfaChallenge from './MfaChallenge.svelte';
 	import { MFA_REQUIRED, MFA_INVALID, MFA_RATE_LIMITED } from './mfa.js';
