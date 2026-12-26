@@ -7,7 +7,7 @@
 	"packages/auth": "0.10.2",
 	"packages/realtime": "0.8.2",
 	"packages/flow": "0.7.3",
-	"packages/media": "0.6.3",
+	"packages/media": "0.7.0",
 	"packages/charts": "0.8.0",
 	"packages/ai": "0.7.1",
 	"packages/collab": "0.7.0",
