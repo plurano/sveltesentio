@@ -88,8 +88,9 @@ const NESTED_SETTINGS = {
 		'vulnerabilityFixStrategy',
 	]),
 };
-// Presets read for this check. The family preset groups updates too, but by groupName, which
-// the package rules here replace, because Renovate applies them after those of a preset.
+// Presets read for this check. The family preset groups updates too, by groupName and a
+// groupSlug made from it. The package rules here replace that name, because Renovate applies
+// them after those of a preset.
 const PRESETS = new Set(['github>plurano/horistes', 'helpers:pinGitHubActionDigests']);
 
 // Renovate reads any other selector as a glob, a /regex/ or a !negation. Those may match
@@ -125,13 +126,14 @@ function sharesGroup(other, rule) {
 
 /**
  * Renovate takes the trailers of a group from one of its updates, so a group with evidence
- * holds only packages of that rule, and no later rule moves those packages elsewhere.
+ * holds only packages of that rule, and no later rule moves those packages elsewhere. Its
+ * own name must be plain text: the branch of a template can be that of any other group.
  */
 function mixesGroups(packageRules, rule) {
 	const names = rule.matchDepNames ?? [];
 	const later = packageRules.slice(packageRules.indexOf(rule) + 1);
 	return (
-		!rule.groupName ||
+		groupBranch(rule.groupName ?? '') === undefined ||
 		packageRules.some((other) => sharesGroup(other, rule) && !within(other, names)) ||
 		later.some(
 			(other) => 'groupName' in other && other.groupName !== rule.groupName && !apart(other, names),
@@ -264,6 +266,14 @@ describe('end-to-end evidence of Renovate commits', () => {
 			`another package in group ${groupName}`,
 			mixed,
 			[rule, { matchDepNames: ['eslint'], groupName }],
+		]),
+		...['{{manager}}', 'öwn', '-'].map((groupName) => [
+			`its own group named ${groupName}`,
+			mixed,
+			[
+				{ matchDepNames: ['eslint'], groupName: 'npm' },
+				{ ...rule, groupName },
+			],
 		]),
 		...['extends', 'groupSlug', 'minor'].map((key) => [
 			`a rule with ${key}`,
