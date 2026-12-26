@@ -93,10 +93,41 @@
 			"groupName": "shared web versions (non-major)"
 		},
 		{
+			"description": "The release gate refuses a fix or feat commit without end-to-end evidence. The Playwright suites load these packages, so their updates carry the test id that .standards.yaml declares. They get their own group because Renovate takes the trailers of a group from one of its updates. An update that no suite loads, and every major update, still needs its own evidence.",
+			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
+			"matchDepNames": [
+				"@axe-core/playwright",
+				"@sveltejs/adapter-static",
+				"@sveltejs/kit",
+				"@sveltejs/vite-plugin-svelte",
+				"axe-core",
+				"svelte",
+				"vite",
+				"zod"
+			],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "shared browser versions (non-major)",
+			"commitTrailers": ["E2E-Test: playwright-suites"]
+		},
+		{
+			"description": "The sign-in suite of packages/auth runs through this runtime dependency",
+			"matchDepNames": ["oauth4webapi"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "oauth4webapi",
+			"commitTrailers": ["E2E-Test: playwright-suites"]
+		},
+		{
 			"description": "scripts/check-playwright-image.mjs refuses an image tag that differs from the locked playwright version, so the image and both npm packages move together. They stay out of the shared group because the image has no release-age wait and would turn every other update red until npm playwright has aged.",
 			"matchDepNames": ["@playwright/test", "playwright", "mcr.microsoft.com/playwright"],
 			"groupName": "playwright",
 			"semanticCommitType": "fix"
+		},
+		{
+			"description": "Every suite runs on these packages and in this image",
+			"matchDepNames": ["@playwright/test", "playwright", "mcr.microsoft.com/playwright"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "playwright",
+			"commitTrailers": ["E2E-Test: playwright-suites"]
 		},
 		{
 			"description": "A major update of a shared tool is no patch for the repositories that use the catalog",
