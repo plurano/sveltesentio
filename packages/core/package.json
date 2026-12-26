@@ -60,6 +60,7 @@
 		"sentio.d.ts",
 		"CHANGELOG.md"
 	],
+	"homepage": "https://plurano.github.io/sveltesentio/",
 	"imports": {
 		"#clock-store": {
 			"browser": "./src/internal/clock-store.browser.ts",

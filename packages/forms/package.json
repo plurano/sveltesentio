@@ -41,6 +41,7 @@
 		"src",
 		"CHANGELOG.md"
 	],
+	"homepage": "https://plurano.github.io/sveltesentio/",
 	"keywords": [
 		"sveltesentio",
 		"forms",
