@@ -50,19 +50,78 @@ const evidenceIds = (rule) =>
 // A digest update rebuilds the Playwright image under the same version.
 const COVERED = new Set(['minor', 'patch', 'digest']);
 
+// Proof that a rule reaches no covered update. Renovate matches update types as patterns
+// too, and a patch update may also match `bump`, so only these names count.
+const UNCOVERED = new Set(['major', 'pin', 'pinDigest', 'lockFileMaintenance', 'replacement']);
+
+// Settings read here, or known to leave the branch of an update alone. Many others can
+// regroup updates (extends, groupSlug, branchTopic, minor, npm), so a new one is refused
+// until someone adds it.
+const RULE_SETTINGS = new Set([
+	'allowedVersions',
+	'commitTrailers',
+	'description',
+	'enabled',
+	'groupName',
+	'minimumReleaseAgeBehaviour',
+	'semanticCommitType',
+]);
+const CONFIG_SETTINGS = new Set([
+	'$schema',
+	'customManagers',
+	'extends',
+	'internalChecksFilter',
+	'lockFileMaintenance',
+	'packageRules',
+	'postUpdateOptions',
+	'rebaseWhen',
+	'vulnerabilityAlerts',
+]);
+const NESTED_SETTINGS = {
+	lockFileMaintenance: new Set(['enabled', 'groupName', 'schedule']),
+	vulnerabilityAlerts: new Set([
+		'commitTrailers',
+		'groupName',
+		'labels',
+		'minimumReleaseAge',
+		'schedule',
+		'vulnerabilityFixStrategy',
+	]),
+};
+// Presets read for this check. The family preset groups updates too, but by groupName, which
+// the package rules here replace, because Renovate applies them after those of a preset.
+const PRESETS = new Set(['github>plurano/horistes', 'helpers:pinGitHubActionDigests']);
+
 // Renovate reads any other selector as a glob, a /regex/ or a !negation. Those may match
-// any package here, so they never count as proof.
+// any package here, so they never count as proof. It compares names without case.
 const isLiteral = (name) => /^[@\w][\w./-]*$/.test(name);
+const lists = (names, name) => names.some((own) => own.toLowerCase() === name.toLowerCase());
 
 /** True when `other` can match only packages that `names` lists. */
 const within = (other, names) =>
-	other.matchDepNames?.every((name) => isLiteral(name) && names.includes(name)) ?? false;
+	other.matchDepNames?.every((name) => isLiteral(name) && lists(names, name)) ?? false;
 
 /** True when `other` can match none of the packages that `names` lists, or no covered update. */
 const apart = (other, names) =>
-	other.matchDepNames?.every((name) => isLiteral(name) && !names.includes(name)) ||
-	other.matchUpdateTypes?.every((type) => !COVERED.has(type)) ||
+	other.matchDepNames?.every((name) => isLiteral(name) && !lists(names, name)) ||
+	other.matchUpdateTypes?.every((type) => UNCOVERED.has(type)) ||
 	false;
+
+/** Branch part of a group name, or none for a template or a sign Renovate spells out. */
+const groupBranch = (name) =>
+	/^[\w ().-]+$/.test(name)
+		? name
+				.toLowerCase()
+				.match(/[a-z\d]+/g)
+				?.join('-')
+		: undefined;
+
+/** True when both rules can put updates on one branch. */
+function sharesGroup(other, rule) {
+	if (!other.groupName) return false;
+	const branch = groupBranch(other.groupName);
+	return branch === undefined || branch === groupBranch(rule.groupName);
+}
 
 /**
  * Renovate takes the trailers of a group from one of its updates, so a group with evidence
@@ -73,11 +132,31 @@ function mixesGroups(packageRules, rule) {
 	const later = packageRules.slice(packageRules.indexOf(rule) + 1);
 	return (
 		!rule.groupName ||
-		packageRules.some((other) => other.groupName === rule.groupName && !within(other, names)) ||
+		packageRules.some((other) => sharesGroup(other, rule) && !within(other, names)) ||
 		later.some(
 			(other) => 'groupName' in other && other.groupName !== rule.groupName && !apart(other, names),
 		)
 	);
+}
+
+/** Settings of `object` that this check does not know. */
+const unknownSettings = (object, known) =>
+	Object.keys(object)
+		.filter((key) => !known.has(key) && !key.startsWith('match'))
+		.map((key) => `unchecked setting ${key}`);
+
+/** Lists settings outside the package rules that are unknown or can regroup covered updates. */
+function settingProblems(config, rules) {
+	const { extends: presets = [], lockFileMaintenance = {}, vulnerabilityAlerts = {} } = config;
+	const regroups =
+		vulnerabilityAlerts.groupName || rules.some((rule) => sharesGroup(lockFileMaintenance, rule));
+	return [
+		...unknownSettings(config, CONFIG_SETTINGS),
+		...unknownSettings(lockFileMaintenance, NESTED_SETTINGS.lockFileMaintenance),
+		...unknownSettings(vulnerabilityAlerts, NESTED_SETTINGS.vulnerabilityAlerts),
+		...presets.filter((name) => !PRESETS.has(name)).map((name) => `unchecked preset ${name}`),
+		...(regroups ? ['a group with other updates'] : []),
+	];
 }
 
 function ruleProblems(packageRules, rule, declared, dependencies) {
@@ -105,6 +184,8 @@ function findProblems(config, declared, dependencies) {
 	const everywhere = JSON.stringify(config).split('E2E-Test:').length - 1;
 	return [
 		...(everywhere === inRules ? [] : ['a trailer outside the package rules']),
+		...settingProblems(config, rules),
+		...config.packageRules.flatMap((rule) => unknownSettings(rule, RULE_SETTINGS)),
 		...rules.flatMap((rule) => ruleProblems(config.packageRules, rule, declared, dependencies)),
 	];
 }
@@ -169,12 +250,52 @@ describe('end-to-end evidence of Renovate commits', () => {
 			mixed,
 			[rule, { matchDepNames: [selector], groupName: 'all' }],
 		]),
+		...['!major', '/^m/', '*', 'm*', 'bump', 'Minor'].map((type) => [
+			`a later regrouping of ${type} updates`,
+			mixed,
+			[rule, { matchUpdateTypes: [type], groupName: 'all' }],
+		]),
+		[
+			'a later regrouping in other letter case',
+			mixed,
+			[rule, { matchDepNames: ['Loaded'], groupName: 'all' }],
+		],
+		...['OWN', '-own', '{{depName}}', 'öwn'].map((groupName) => [
+			`another package in group ${groupName}`,
+			mixed,
+			[rule, { matchDepNames: ['eslint'], groupName }],
+		]),
+		...['extends', 'groupSlug', 'minor'].map((key) => [
+			`a rule with ${key}`,
+			`unchecked setting ${key}`,
+			[rule, { matchDepNames: ['eslint'], [key]: 'x' }],
+		]),
+		[
+			'a group setting outside the package rules',
+			'unchecked setting patch',
+			[rule],
+			{ patch: { groupName: 'all' } },
+		],
+		['an unknown preset', 'unchecked preset group:all', [rule], { extends: ['group:all'] }],
+		['grouped security updates', mixed, [rule], { vulnerabilityAlerts: { groupName: 'all' } }],
+		[
+			'lock file updates in the group',
+			mixed,
+			[rule],
+			{ lockFileMaintenance: { groupName: 'own' } },
+		],
+		...['lockFileMaintenance', 'vulnerabilityAlerts'].map((key) => [
+			`a branch setting in ${key}`,
+			'unchecked setting groupSlug',
+			[rule],
+			{ [key]: { groupSlug: 'own' } },
+		]),
 		['a pattern in the same group', mixed, [{ matchDepNames: ['load*'], groupName: 'own' }, rule]],
 		[
 			'a trailer for every update',
 			'a trailer outside the package rules',
 			[rule],
-			{ commitTrailers: ['E2E-Test: known'] },
+			{ vulnerabilityAlerts: { commitTrailers: ['E2E-Test: known'] } },
 		],
 	]) {
 		it(`refuses ${label}`, () => {
