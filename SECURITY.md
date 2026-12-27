@@ -24,7 +24,7 @@ State measured on 2026-12-26 against the newest release of every package. Releas
 - Attested with [SLSA](https://slsa.dev/) provenance at Build Level 2: the
   publish job signs a GitHub artifact attestation over the published source
   files (`packages/*/src/**`).
-- Published with npm provenance: the newest version of all 19 packages shows an
+- Published with npm provenance: the newest version of every package shows an
   SLSA provenance attestation in the npm registry
   (`npm view @sveltesentio/ui dist.attestations`).
 
