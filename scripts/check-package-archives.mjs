@@ -2,7 +2,9 @@
 // Fails if an archive this workspace would publish lacks the licence text, the
 // repository field, the Node engine, the TypeScript peer, the floor of another
 // peer or the copyright line. A package that carries only pnpm settings is
-// exempt from the engine and the TypeScript peer (see below).
+// exempt from the engine and the TypeScript peer (see below). It also fails if
+// an archive holds a Storybook story: stories import `@storybook/svelte-vite`,
+// which no consumer has.
 //
 // The six reach an archive by different routes, and none of them is visible
 // in the tree alone:
@@ -209,6 +211,13 @@ function noticeGaps(files, expected) {
 	return lines.length === 1 ? [] : [`README.md has ${lines.length} lines starting "${notice}"`];
 }
 
+/** Stories are development files; the manifest keeps them out with a `files` exclusion. */
+function storyGaps(files) {
+	return [...files.keys()]
+		.filter((path) => /\.stories\.[^/]+$/.test(path))
+		.map((path) => `${path.replace(/^package\//, '')} is a story, exclude it in "files"`);
+}
+
 /**
  * What one archive lacks. `files` is the map `readArchive` returns; `expected`
  * holds the root `licence` bytes, the `license` identifier, the repository
@@ -235,6 +244,7 @@ export function archiveGaps(files, expected) {
 			: [...enginesGaps(manifest, expected), ...typescriptPeerGaps(manifest, expected)]),
 		...peerRangeGaps(manifest, expected),
 		...noticeGaps(files, expected),
+		...storyGaps(files),
 	);
 	return { name: manifest.name, published: true, gaps };
 }
@@ -321,11 +331,11 @@ export async function main(dir = root, pack = packWorkspace) {
 		for (const gap of gaps) console.error(`  - ${gap}`);
 	}
 	if (failed.length > 0) {
-		console.error(`\n${failed.length} of ${published.length} published archives lack something.`);
+		console.error(`\n${failed.length} of ${published.length} published archives have a gap.`);
 		return 1;
 	}
 	console.log(
-		`OK: ${published.length} published archives carry the licence text, the repository field, the peer floors and the copyright line, and those with code also the Node engine and the TypeScript peer.`,
+		`OK: ${published.length} published archives carry the licence text, the repository field, the peer floors and the copyright line, those with code also the Node engine and the TypeScript peer, and none holds a story.`,
 	);
 	return 0;
 }

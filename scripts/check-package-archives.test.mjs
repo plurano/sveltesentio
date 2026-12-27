@@ -154,6 +154,13 @@ describe('check-package-archives', () => {
 			assert.deepEqual(gapsOf(), []);
 		});
 
+		it('reports a story and accepts a file that only has the word in its name', () => {
+			assert.deepEqual(gapsOf({ 'package/src/Alpha.stories.svelte': '' }), [
+				'src/Alpha.stories.svelte is a story, exclude it in "files"',
+			]);
+			assert.deepEqual(gapsOf({ 'package/src/stories.ts': '' }), []);
+		});
+
 		it('reports a missing licence file', () => {
 			assert.deepEqual(gapsOf({ 'package/LICENSE': undefined }), [
 				'no LICENSE file in the archive',
