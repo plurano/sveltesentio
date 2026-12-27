@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Fails if an archive this workspace would publish lacks the licence text, the
 // repository field, the Node engine, the TypeScript peer, the floor of another
-// peer or the copyright line.
+// peer or the copyright line. A package that carries only pnpm settings is
+// exempt from the engine and the TypeScript peer (see below).
 //
 // The six reach an archive by different routes, and none of them is visible
 // in the tree alone:
@@ -21,6 +22,10 @@
 //     against, and below which their own dependencies refuse to install;
 //   - the EUPL text names no licensor, so the copyright line in the package
 //     README is the only notice that travels with the archive.
+//
+// A package that only carries pnpm settings (`pnpm.config` and no entry point)
+// ships nothing Node runs or TypeScript compiles, so the Node engine and the
+// TypeScript peer do not apply to it.
 //
 // The check therefore packs the workspace with the real packer into a temporary
 // directory and reads the archives, instead of reading manifests in the tree.
@@ -147,6 +152,22 @@ function repositoryGaps(manifest, expected) {
 	return gaps;
 }
 
+const ENTRY_FIELDS = ['exports', 'main', 'module', 'browser', 'types', 'typings', 'bin', 'svelte'];
+
+/** True for a package that ships pnpm settings and names no code to load. */
+function isSettingsOnly(manifest) {
+	return (
+		typeof manifest.pnpm?.config === 'string' &&
+		ENTRY_FIELDS.every((name) => manifest[name] === undefined)
+	);
+}
+
+/** The settings file the manifest names must be in the archive, or consumers load nothing. */
+function settingsGaps(files, manifest) {
+	const path = `package/${manifest.pnpm.config.replace(/^\.\//, '')}`;
+	return files.has(path) ? [] : [`pnpm.config names ${manifest.pnpm.config}, not in the archive`];
+}
+
 function enginesGaps(manifest, expected) {
 	if (manifest.engines?.node !== expected.node) {
 		return [
@@ -209,8 +230,9 @@ export function archiveGaps(files, expected) {
 	}
 	gaps.push(
 		...repositoryGaps(manifest, expected),
-		...enginesGaps(manifest, expected),
-		...typescriptPeerGaps(manifest, expected),
+		...(isSettingsOnly(manifest)
+			? settingsGaps(files, manifest)
+			: [...enginesGaps(manifest, expected), ...typescriptPeerGaps(manifest, expected)]),
 		...peerRangeGaps(manifest, expected),
 		...noticeGaps(files, expected),
 	);
@@ -303,7 +325,7 @@ export async function main(dir = root, pack = packWorkspace) {
 		return 1;
 	}
 	console.log(
-		`OK: ${published.length} published archives carry the licence text, the repository field, the Node engine, the TypeScript peer, the peer floors and the copyright line.`,
+		`OK: ${published.length} published archives carry the licence text, the repository field, the peer floors and the copyright line, and those with code also the Node engine and the TypeScript peer.`,
 	);
 	return 0;
 }

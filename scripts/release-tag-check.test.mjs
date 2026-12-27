@@ -2,7 +2,16 @@
 // publish run per release, and the release-please workflow contract behind both.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { after, afterEach, before, describe, it } from 'node:test';
@@ -477,6 +486,64 @@ describe('the step that starts the publish runs', needsShell, () => {
 	});
 });
 
+const TAG_PATH = '${{ steps.check.outputs.path }}';
+/** What the attestation covers inside the released package. */
+const ATTESTED = ['src/**', 'config.yaml'];
+
+/** Published packages of which the attestation would find no file. */
+function unattestedPackages(root) {
+	return readdirSync(join(root, 'packages')).filter((name) => {
+		const folder = join(root, 'packages', name);
+		if (!existsSync(join(folder, 'package.json'))) return false;
+		const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
+		if (manifest.private === true) return false;
+		return ATTESTED.every((path) => !existsSync(join(folder, path.replace('/**', ''))));
+	});
+}
+
+/** Packages without a release whose first version release-please would set to 1.0.0. */
+function missingInitialVersions(config, manifest) {
+	return Object.keys(config.packages).filter(
+		(path) => manifest[path] === '0.0.0' && config.packages[path]['initial-version'] === undefined,
+	);
+}
+
+describe('first release of a package', () => {
+	const root = join(import.meta.dirname, '..');
+	const read = (name) => JSON.parse(readFileSync(join(root, name), 'utf8'));
+
+	it('finds a file to attest in every published package', () => {
+		assert.deepEqual(unattestedPackages(root), []);
+	});
+
+	it('names a published package without a file to attest, and skips a private one', () => {
+		const planted = mkdtempSync(join(tmpdir(), 'unattested-'));
+		try {
+			for (const [name, manifest] of [
+				['data', {}],
+				['hidden', { private: true }],
+			]) {
+				mkdirSync(join(planted, 'packages', name), { recursive: true });
+				writeFileSync(join(planted, 'packages', name, 'package.json'), JSON.stringify(manifest));
+			}
+			assert.deepEqual(unattestedPackages(planted), ['data']);
+		} finally {
+			rmSync(planted, { recursive: true });
+		}
+	});
+
+	it('sets the first version of every package that has no release', () => {
+		const config = read('release-please-config.json');
+		assert.deepEqual(missingInitialVersions(config, read('.release-please-manifest.json')), []);
+	});
+
+	it('names an unreleased package without a first version', () => {
+		const config = { packages: { 'packages/a': {}, 'packages/b': { 'initial-version': '0.1.0' } } };
+		const manifest = { 'packages/a': '0.0.0', 'packages/b': '0.0.0' };
+		assert.deepEqual(missingInitialVersions(config, manifest), ['packages/a']);
+	});
+});
+
 /** Reasons the publish job could publish something else than its own tag. */
 function publishJobFindings(workflow) {
 	const { publish, 'release-please': release } = workflow.jobs;
@@ -523,7 +590,8 @@ function publishJobFindings(workflow) {
 		[/--filter="\$NAME"/.test(publishStep.run), 'publish is not limited to one package'],
 		[publishStep.env.NAME === '${{ steps.check.outputs.name }}', 'publish name is not checked'],
 		[
-			attestStep.with['subject-path'] === '${{ steps.check.outputs.path }}/src/**',
+			attestStep.with['subject-path'].trim() ===
+				ATTESTED.map((path) => `${TAG_PATH}/${path}`).join('\n'),
 			'attestation covers other packages',
 		],
 		[release.permissions['id-token'] === undefined, 'release job can sign'],

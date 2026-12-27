@@ -82,7 +82,7 @@
 			"groupName": "svelte ecosystem (non-major)"
 		},
 		{
-			"description": "The shared catalog lives in pnpm-workspace.yaml and packages/versions/config.yaml, both with this dependency type. Once release-please releases @sveltesentio/versions, a fix commit cuts a patch release and a feat commit for a major update a minor one.",
+			"description": "The shared catalog lives in pnpm-workspace.yaml and packages/versions/config.yaml, both with this dependency type. release-please releases @sveltesentio/versions: a fix commit cuts a patch release and a feat commit for a major update a minor one.",
 			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
 			"semanticCommitType": "fix"
 		},
