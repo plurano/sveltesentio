@@ -29,13 +29,13 @@ export interface DocEntry {
 	slug: string;
 	/** Human title pulled from the first `# ` heading (fallback: filename). */
 	title: string;
-	/** Top-level section: `principles`, `ux`, `adr`, `compliance`, `compose`, `other`. */
+	/** Top-level navigation section. */
 	section: DocSection;
 	/** Lazy loader for the compiled mdsvex Svelte component. */
 	load: () => Promise<{ default: Component }>;
 }
 
-export type DocSection = 'principles' | 'ux' | 'adr' | 'compliance' | 'compose' | 'other';
+export type DocSection = 'start' | 'compose' | 'reference' | 'compliance' | 'status' | 'adr';
 
 function pathToSlug(filePath: string): string {
 	const rel = filePath.slice(DOCS_PREFIX.length);
@@ -43,12 +43,11 @@ function pathToSlug(filePath: string): string {
 }
 
 function sectionForSlug(slug: string): DocSection {
-	if (slug === 'principles') return 'principles';
-	if (slug === 'ux-principles') return 'ux';
-	if (slug.startsWith('adr/')) return 'adr';
-	if (slug.startsWith('compliance/')) return 'compliance';
 	if (slug.startsWith('compose/')) return 'compose';
-	return 'other';
+	if (slug.startsWith('compliance/')) return 'compliance';
+	if (slug.startsWith('migrations/')) return 'status';
+	if (slug.startsWith('adr/')) return 'adr';
+	return 'reference';
 }
 
 function extractTitle(raw: string, slug: string): string {
@@ -60,27 +59,39 @@ function extractTitle(raw: string, slug: string): string {
 	return tail;
 }
 
+function slugRank(slug: string): number {
+	if (slug === 'principles') return 0;
+	if (slug === 'ux-principles') return 1;
+	if (slug.endsWith('/README') && slug.split('/').length === 2) return 2;
+	return 3;
+}
+
+function compareEntries(a: DocEntry, b: DocEntry): number {
+	const rankDiff = slugRank(a.slug) - slugRank(b.slug);
+	return rankDiff !== 0 ? rankDiff : a.slug.localeCompare(b.slug);
+}
+
 function buildEntries(): DocEntry[] {
-	const entries: DocEntry[] = [];
+	const list: DocEntry[] = [];
 	for (const [filePath, raw] of Object.entries(rawModules)) {
 		const loader = componentModules[filePath];
 		if (!loader) continue;
 		const slug = pathToSlug(filePath);
-		entries.push({
+		list.push({
 			slug,
 			title: extractTitle(raw, slug),
 			section: sectionForSlug(slug),
 			load: loader,
 		});
 	}
-	entries.sort((a, b) => a.slug.localeCompare(b.slug));
-	return entries;
+	list.sort(compareEntries);
+	return list;
 }
 
 const entries = buildEntries();
 const bySlug = new Map(entries.map((entry) => [entry.slug, entry]));
 
-/** All doc entries, slug-sorted. */
+/** All doc entries in display order. */
 export function allDocs(): DocEntry[] {
 	return entries;
 }
@@ -95,6 +106,12 @@ export function allSlugs(): string[] {
 	return entries.map((entry) => entry.slug);
 }
 
+/** Count of individual composition recipe pages (excluding the `compose/README` index). */
+export function composeRecipeCount(): number {
+	return entries.filter((entry) => entry.section === 'compose' && entry.slug !== 'compose/README')
+		.length;
+}
+
 /** A nav group rendered in the sidebar. */
 export interface NavGroup {
 	section: DocSection;
@@ -103,22 +120,29 @@ export interface NavGroup {
 }
 
 const SECTION_LABELS: Record<DocSection, string> = {
-	principles: 'Coding Contract (§2)',
-	ux: 'UX Principles (§3)',
-	adr: 'Architecture Decisions',
+	start: 'Start',
+	compose: 'Guides',
+	reference: 'Reference',
 	compliance: 'Compliance',
-	compose: 'Composition Recipes',
-	other: 'Other',
+	status: 'Status',
+	adr: 'Decisions',
 };
 
-const SECTION_ORDER: DocSection[] = ['principles', 'ux', 'adr', 'compliance', 'compose', 'other'];
+export const SECTION_ORDER: readonly DocSection[] = [
+	'start',
+	'compose',
+	'reference',
+	'compliance',
+	'status',
+	'adr',
+];
 
-/** Sidebar navigation grouped by section, in display order. */
+/** Sidebar navigation grouped by section, in `SECTION_ORDER` display order. */
 export function navGroups(): NavGroup[] {
 	const groups: NavGroup[] = [];
 	for (const section of SECTION_ORDER) {
 		const docs = entries.filter((entry) => entry.section === section);
-		if (docs.length === 0) continue;
+		if (section !== 'start' && docs.length === 0) continue;
 		groups.push({ section, label: SECTION_LABELS[section], docs });
 	}
 	return groups;
