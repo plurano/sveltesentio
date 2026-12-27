@@ -194,6 +194,22 @@ test('a chosen theme stays when the browser refuses the cookie', async ({ page }
 	await expect(page.locator('html')).toHaveClass(/\bdark\b/);
 });
 
+test('the install command can be copied, and the button says so for a moment', async ({
+	page,
+	context,
+}) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await page.goto('./');
+	const button = page.locator('.copy-btn');
+	await expect(button).toHaveText('Copy');
+	await expect(async () => {
+		await button.click();
+		await expect(button).toHaveText('Copied', { timeout: 500 });
+	}).toPass({ timeout: NAV_TIMEOUT_MS });
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('@sveltesentio/ui');
+	await expect(button).toHaveText('Copy', { timeout: 10_000 });
+});
+
 test('every request of the site routes stays on the origin and succeeds', async ({
 	page,
 	baseURL,
@@ -211,6 +227,11 @@ test('every request of the site routes stays on the origin and succeeds', async 
 	});
 	page.on('response', (response) => {
 		if (response.status() >= 400) failedRequests.push(`${response.status()} ${response.url()}`);
+	});
+	page.on('requestfailed', (request) => {
+		// Leaving a page aborts what it still preloads; that is no fault of the site.
+		const reason = request.failure()?.errorText ?? 'unknown';
+		if (reason !== 'net::ERR_ABORTED') failedRequests.push(`${reason} ${request.url()}`);
 	});
 
 	for (const route of ['./', './start', './docs/principles', './404']) {

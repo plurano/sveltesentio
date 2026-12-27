@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Locator, type Page } from '@playwright/test';
 
 import { MAX_ANCESTOR_DEPTH, MAX_PROSE_ELEMENTS, SUBPIXEL, clipped, undrawn } from './drawn';
+import { readerSlug } from './slugs';
 
 /**
  * Guards the markdown reader layout (gap audit C15-2, issue #501): code blocks,
@@ -176,12 +177,19 @@ async function calloutColours(
 async function readerSlugs(page: Page): Promise<string[]> {
 	await page.setViewportSize(DESKTOP);
 	await openDoc(page, KNOWN_WIDE_SLUGS[0]);
-	const paths = await page
+	const hrefs = await page
 		.locator('aside.sidebar a[href*="/docs/"]')
-		.evaluateAll((links) =>
-			links.map((link) => new URL(link.getAttribute('href') ?? '', location.href).pathname),
-		);
-	const slugs = [...new Set(paths.map((path) => path.replace(/^\/docs\//, '')))];
+		.evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''));
+	const pageUrl = page.url();
+	const targets = hrefs.map((href) => ({
+		href,
+		slug: readerSlug(href, pageUrl, KNOWN_WIDE_SLUGS[0]),
+	}));
+	expect(
+		targets.filter(({ slug }) => slug === undefined).map(({ href }) => href),
+		'every sidebar link stays in the reader',
+	).toEqual([]);
+	const slugs = [...new Set(targets.flatMap(({ slug }) => slug ?? []))];
 	expect(slugs.length, 'the page walk stays inside its bound').toBeLessThanOrEqual(
 		MAX_READER_PAGES,
 	);
