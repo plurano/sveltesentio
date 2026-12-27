@@ -1,6 +1,6 @@
 # Storybook stories — component authoring + a11y + visual-regression anchor
 
-Storybook 10 is the story authoring tool for sveltesentio components. Stories
+Storybook 11 is the story authoring tool for sveltesentio components. Stories
 live **next to the component** (`Button.svelte` → `Button.stories.svelte`)
 and serve three roles simultaneously:
 
@@ -11,8 +11,8 @@ and serve three roles simultaneously:
    target story URLs (see [playwright-visual.md](playwright-visual.md)).
 
 > Histoire is unusable on Svelte 5 — its runtime imports `svelte/internal`
-> (forbidden in Svelte 5) and its peers cap at Svelte 4 / Vite 7. Storybook 10
-> (`@storybook/svelte-vite` + `@storybook/addon-svelte-csf`) replaced it.
+> (forbidden in Svelte 5) and its peers cap at Svelte 4 / Vite 7. Storybook
+> (`@storybook/svelte-vite`) replaced it.
 
 The `add-storybook` Claude skill scaffolds a story; this recipe
 codifies the conventions the skill can't enforce.
@@ -34,10 +34,15 @@ codifies the conventions the skill can't enforce.
 ## Install
 
 Storybook is set up once in `apps/storybook/`; component packages only add
-the Svelte CSF addon to author stories:
+`@storybook/svelte-vite` (which includes Svelte CSF) to `devDependencies`
+from the shared catalog:
 
-```bash
-pnpm --filter @sveltesentio/ui add -D @storybook/addon-svelte-csf
+```json
+{
+  "devDependencies": {
+    "@storybook/svelte-vite": "catalog:sveltesentio"
+  }
+}
 ```
 
 The Storybook app (`apps/storybook/.storybook/main.ts`) globs every package's
@@ -49,8 +54,9 @@ import type { StorybookConfig } from '@storybook/svelte-vite';
 
 const config: StorybookConfig = {
   stories: ['../../../packages/*/src/**/*.stories.@(svelte|ts)'],
-  addons: ['@storybook/addon-a11y', '@storybook/addon-svelte-csf'],
-  framework: { name: '@storybook/svelte-vite', options: { docgen: false } },
+  staticDirs: [{ from: '../../../packages/media/e2e/app/public/media', to: '/media' }],
+  addons: ['@storybook/addon-a11y', '@storybook/addon-vitest'],
+  framework: { name: '@storybook/svelte-vite', options: {} },
   core: { disableTelemetry: true },
 };
 
@@ -101,7 +107,7 @@ Stories use Svelte CSF — a `<script module>` `defineMeta` block plus one
 ```svelte
 <!-- packages/ui/src/button/Button.stories.svelte -->
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/svelte-vite';
   import Button from './Button.svelte';
   import { Check, Loader2 } from 'lucide-svelte';
 
@@ -265,7 +271,7 @@ Tag a story `autodocs` to generate a docs page from its `args` /
 
 ```svelte
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/svelte-vite';
   import Button from './Button.svelte';
 
   const { Story } = defineMeta({
@@ -329,7 +335,7 @@ regression — see [playwright-visual.md](playwright-visual.md).
 - **Shipping stories in the npm tarball.** Exclude them via
   `"!src/**/*.stories.svelte"` in the package's `files` array.
 - **Reintroducing Histoire (or any second story tool).** Histoire imports
-  `svelte/internal` and cannot build Svelte 5 components; Storybook 10 is
+  `svelte/internal` and cannot build Svelte 5 components; Storybook 11 is
   the one adopted tool.
 
 ## References
@@ -341,5 +347,4 @@ regression — see [playwright-visual.md](playwright-visual.md).
   contract anchoring on story URLs.
 - [a11y-audit-runbook.md](a11y-audit-runbook.md) — axe-core triage.
 - Storybook for Svelte + Vite: <https://storybook.js.org/docs/get-started/frameworks/svelte-vite>.
-- `@storybook/addon-svelte-csf`: <https://github.com/storybookjs/addon-svelte-csf>.
 - `@storybook/addon-a11y`: <https://storybook.js.org/docs/writing-tests/accessibility-testing>.

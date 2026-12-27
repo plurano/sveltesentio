@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/svelte-vite';
 	import Image from './Image.svelte';
 	import type { LqipPlaceholder } from './lqip.js';
 

@@ -5,7 +5,7 @@
 	"description": "Video, audio and live <Player> on Video.js 10, responsive blur-up <Image>, and a preset-aware embla <Carousel> — Svelte 5",
 	"devDependencies": {
 		"@playwright/test": "catalog:sveltesentio",
-		"@storybook/addon-svelte-csf": "catalog:sveltesentio",
+		"@storybook/svelte-vite": "catalog:sveltesentio",
 		"@sveltejs/vite-plugin-svelte": "catalog:sveltesentio",
 		"@sveltesentio/core": "workspace:*",
 		"@sveltesentio/testing": "workspace:*",

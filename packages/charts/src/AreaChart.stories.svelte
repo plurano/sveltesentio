@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/svelte-vite';
 	import AreaChart from './AreaChart.svelte';
 	import { assertBlockSize, remPx, waitForPlot } from '../test/viz-size-probe.js';
 	import type { CartesianSeries } from './chart-series.js';

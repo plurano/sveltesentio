@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/svelte-vite';
 	import ChatStream from './ChatStream.svelte';
 	import { useLLMChat, type ChatTransport, type ChatTransportChunk } from './client.svelte.js';
 	import type { ChatMessage } from './proxy.js';

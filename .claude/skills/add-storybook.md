@@ -4,10 +4,8 @@ Add a Storybook story for a component.
 
 > Replaces the former `add-histoire` skill: Histoire cannot build Svelte 5
 > components (its runtime imports `svelte/internal`, forbidden in Svelte 5; peers
-> cap at Svelte 4 / Vite 7). The repo uses **Storybook 10** (`@storybook/svelte-vite`
->
-> - `@storybook/addon-a11y` + `@storybook/addon-svelte-csf`), set up in
->   `apps/storybook/`.
+> cap at Svelte 4 / Vite 7). The repo uses **Storybook 11** (`@storybook/svelte-vite` +
+> `@storybook/addon-a11y` + `@storybook/addon-vitest`), set up in `apps/storybook/`.
 
 ## When to use
 
@@ -21,11 +19,11 @@ The glob in `apps/storybook/.storybook/main.ts`
 no per-package config. Stories are EXCLUDED from the npm tarball via
 `"files": ["src", "!src/**/*.stories.svelte"]` in the package's `package.json`.
 
-## Template (Svelte CSF — `@storybook/addon-svelte-csf`)
+## Template (Svelte CSF — `@storybook/svelte-vite`)
 
 ```svelte
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/svelte-vite';
   import Button from './Button.svelte';
 
   const { Story } = defineMeta({
@@ -53,7 +51,7 @@ no per-package config. Stories are EXCLUDED from the npm tarball via
 - A component depending on an **optional peer** (embla, `@xyflow/svelte`)
   must render its fallback path or use a tiny in-story stub — never hard-require
   the peer.
-- Add `"@storybook/addon-svelte-csf": "5.1.2"` to the package's `devDependencies`.
+- Add `"@storybook/svelte-vite": "catalog:sveltesentio"` to the package's `devDependencies`.
 
 ## Running Storybook
 
