@@ -27,6 +27,7 @@ test('a deploy job that is re-run alone finds no artifact of an earlier attempt'
 
 test('only a push to main starts the workflow', () => {
 	assert.deepEqual(Object.keys(workflow.on), ['push']);
+	assert.deepEqual(Object.keys(workflow.on.push).sort(), ['branches', 'paths']);
 	assert.deepEqual(workflow.on.push.branches, ['main']);
 });
 

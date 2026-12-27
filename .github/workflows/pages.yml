@@ -7,7 +7,8 @@ name: Docs site
 # path filters on pull_request are refused by scripts/check-ruleset-workflows.mjs.
 # There is no manual start: GitHub compares concurrency groups and `==` without regard
 # to case, so a manual run on a branch named "Main" could push a waiting run of main out
-# of the queue. To publish again, use "Re-run all jobs" on the newest run.
+# of the queue. To publish again, use "Re-run all jobs" on the newest run; GitHub allows
+# that for 30 days after the run.
 on:
   push:
     branches: [main]
