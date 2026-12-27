@@ -25,10 +25,10 @@ on:
 permissions:
   contents: read
 
-# One run per ref at a time, build and deploy together. A running deployment finishes;
-# GitHub keeps only the newest waiting run, so pushes deploy in their order. A re-run
-# of an old run deploys that run's commit again; the next push or a manual run on main
-# brings the site back to the newest one.
+# One run per ref at a time, build and deploy together; a running deployment finishes.
+# GitHub promises no order for waiting runs, so the build checks out the tip of the
+# branch, not the commit that started the run. A late run or a re-run then never puts
+# an older site over a newer one.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -42,6 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.ref }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
