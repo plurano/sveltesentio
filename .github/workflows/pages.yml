@@ -3,9 +3,11 @@ name: Docs site
 # Builds apps/docs under /sveltesentio and publishes it to GitHub Pages at
 # https://plurano.github.io/sveltesentio/ on pushes to main.
 #
-# Push and manual dispatch only: ci.yml already builds and tests apps/docs on
-# pull requests, and path filters on pull_request are refused by
-# scripts/check-ruleset-workflows.mjs.
+# Pushes to main only. ci.yml already builds and tests apps/docs on pull requests, and
+# path filters on pull_request are refused by scripts/check-ruleset-workflows.mjs.
+# There is no manual start: GitHub compares concurrency groups and `==` without regard
+# to case, so a manual run on a branch named "Main" could push a waiting run of main out
+# of the queue. To publish again, use "Re-run all jobs" on the newest run.
 on:
   push:
     branches: [main]
@@ -20,7 +22,6 @@ on:
       - 'turbo.json'
       - '.github/actions/pnpm-install/**'
       - '.github/workflows/pages.yml'
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -65,7 +66,7 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: build
-    # A manual run on another branch builds the site and stops here.
+    # Second guard: the trigger above already admits main only.
     if: github.ref == 'refs/heads/main'
     # Linux only (HISS-21, #328): deploys the Pages artifact through GitHub's OIDC endpoint.
     runs-on: ubuntu-26.04

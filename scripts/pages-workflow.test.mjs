@@ -25,6 +25,11 @@ test('a deploy job that is re-run alone finds no artifact of an earlier attempt'
 	assert.equal(deploy.with.artifact_name, name);
 });
 
+test('only a push to main starts the workflow', () => {
+	assert.deepEqual(Object.keys(workflow.on), ['push']);
+	assert.deepEqual(workflow.on.push.branches, ['main']);
+});
+
 test('only main is deployed', () => {
 	assert.equal(workflow.jobs.deploy.if, "github.ref == 'refs/heads/main'");
 	assert.equal(workflow.jobs.deploy.needs, 'build');
