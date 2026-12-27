@@ -78,7 +78,7 @@ You need Node 24 or later and [pnpm](https://pnpm.io/installation). Three steps 
    pnpm dev
    ```
 
-Open the address that `pnpm dev` prints. In an app with more than one page, move the `themeCss` import and the `<svelte:head>` part to `src/routes/+layout.svelte`.
+Open the address that `pnpm dev` prints. In an app with more than one page, move the `themeCss` import into the script of `src/routes/+layout.svelte`. Then move the `<svelte:element …>` line into the `<svelte:head>` that this file already has, and remove the empty `<svelte:head>` from the page.
 
 ## The packages
 
@@ -94,9 +94,9 @@ flowchart TD
 
   app["Your SvelteKit app"]:::input
   deps["Bring core with them<br/>ai · api · collab · flow<br/>ipc-sockmap · media<br/>query · uploads"]:::step
-  peers["Need you to add core<br/>auth · forms · testing"]:::decide
+  peers["Expect core in your app<br/>auth · forms · testing"]:::decide
   optpeer["Can use core if you add it<br/>realtime"]:::decide
-  standalone["Work without core<br/>charts · emulator · i18n<br/>mcp · shell · ui"]:::step
+  standalone["Work without core<br/>charts · emulator · i18n<br/>mcp · shell · ui · versions"]:::step
   core["@sveltesentio/core<br/>settings · errors · ids · time"]:::gpu
 
   app --> deps
@@ -130,6 +130,7 @@ Each name links to its npm page, which shows the current version.
 | [`@sveltesentio/emulator`](https://www.npmjs.com/package/@sveltesentio/emulator)       | A component that runs EmulatorJS game emulators in a page                                                                        |
 | [`@sveltesentio/mcp`](https://www.npmjs.com/package/@sveltesentio/mcp)                 | The code behind an MCP server for coding assistants; you run the server from a copy of this repository                           |
 | [`@sveltesentio/testing`](https://www.npmjs.com/package/@sveltesentio/testing)         | A fixed clock, accessibility checks and sample errors for your own tests                                                         |
+| [`@sveltesentio/versions`](https://www.npmjs.com/package/@sveltesentio/versions)       | One tested set of tool versions (Svelte, Vite, TypeScript and more) for projects that use pnpm 12.26 or later                    |
 | [`@sveltesentio/ipc-sockmap`](https://www.npmjs.com/package/@sveltesentio/ipc-sockmap) | A fast connection to a Go backend on the same Linux machine, made for [golusoris](https://github.com/plurano/golusoris)          |
 
 ## Learn more
@@ -143,7 +144,7 @@ Each name links to its npm page, which shows the current version.
 
 ## Status
 
-All 19 packages above are published and still in `0.x`. Until 1.0, a minor release can contain a breaking change. When it does, the changelog of that package lists it under "BREAKING CHANGES".
+All 20 packages above are published and still in `0.x`. Until 1.0, a minor release can contain a breaking change. When it does, the changelog of that package lists it under "BREAKING CHANGES".
 
 Every current npm version carries a provenance record, so you can check that it was built from this repository. Some records show its earlier address, `golusoris/sveltesentio`, which leads here. [SECURITY.md](SECURITY.md) shows how, and how to report a security problem. A list of the parts inside each release (SBOM) is [not attached to the releases yet](https://github.com/plurano/sveltesentio/issues/280).
 

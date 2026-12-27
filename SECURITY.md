@@ -34,8 +34,8 @@ Verify the packages your app installed. In a project installed with npm, run:
 npm audit signatures
 ```
 
-npm checks every downloaded package against its registry signature and its
-provenance attestation, and prints how many it verified. It exits with an error
+npm checks the registry signature of every downloaded package and, where a
+package has one, its provenance attestation. It prints how many it verified. It exits with an error
 when a signature or an attestation does not match. To see the source repository
 and the workflow of one package, open its npm page or run
 `npm audit signatures --json --include-attestations`.
