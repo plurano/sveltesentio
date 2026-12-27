@@ -23,22 +23,15 @@ import { readFileSync } from 'node:fs';
  * The parts of an mdsvex node view this plugin reads and writes
  * (@mdsvex/parse PLUGINS.md "The Node View").
  *
- * @typedef {object} NodeView
- * @property {string} type - node type, writable
- * @property {Record<string, unknown>} attrs - node attributes, writable
- * @property {{ start: { offset: number, line: number }, end: { offset: number } }} position - source range
- * @property {(type: string, text: string) => unknown} append - adds a child; a `text` child is escaped on render
+ * @typedef {import('mdsvex/compile').NodeView} NodeView
  */
 
 /**
- * @typedef {object} PluginContext
- * @property {string | undefined} filename - path of the document being parsed
+ * @typedef {import('mdsvex/compile').PluginContext} PluginContext
  */
 
 /**
- * @typedef {object} TextRun
- * @property {string} text - adjacent text of one parent, as written
- * @property {(start: number, end: number, type: string, text: string) => unknown} replace - puts plugin text in place of a range
+ * @typedef {import('mdsvex/compile').TextRun} TextRun
  */
 
 /** Upper bound on the characters one text run is scanned for braces. */
@@ -91,6 +84,9 @@ function createSourceCache(readSource) {
  * @param {string} source - source of the document the node is in
  */
 function keepAsText(node, source) {
+	if (node.position?.end === undefined) {
+		throw new TypeError(`escape-svelte: a ${node.type} node has no source position`);
+	}
 	const { start, end } = node.position;
 	node.type = 'html';
 	node.attrs.tag = 'span';
@@ -104,7 +100,7 @@ function keepAsText(node, source) {
  * @param {PluginContext} ctx - mdsvex plugin context
  */
 function refuseBlock(node, ctx) {
-	const where = `${ctx.filename ?? '<source>'}:${node.position.start.line}`;
+	const where = `${ctx.filename ?? '<source>'}:${node.position?.start.line ?? '?'}`;
 	throw new SyntaxError(
 		`escape-svelte: ${where} opens a Svelte {#${node.attrs.tag}} block; docs markdown keeps no live Svelte, write it in code or as \\{#${node.attrs.tag}`,
 	);
@@ -119,7 +115,8 @@ function escapeBraces(run) {
 	const text = run.text;
 	const limit = Math.min(text.length, MAX_RUN_CHARS);
 	for (let i = 0; i < limit; i += 1) {
-		if (text[i] === '{' || text[i] === '}') run.replace(i, i + 1, 'text', text[i]);
+		const char = text.charAt(i);
+		if (char === '{' || char === '}') run.replace(i, i + 1, 'text', char);
 	}
 }
 
@@ -128,7 +125,7 @@ function escapeBraces(run) {
  *
  * @param {(filename: string) => string} [readSource] - returns the source of
  *   the document named by `ctx.filename`; tests pass their own
- * @returns {object} sequential mdsvex parse plugin (parse_plugins entry)
+ * @returns {import('mdsvex/compile').ParsePlugin} sequential mdsvex parse plugin (parse_plugins entry)
  */
 export function createEscapeSvelte(readSource = readDocument) {
 	const cache = createSourceCache(readSource);

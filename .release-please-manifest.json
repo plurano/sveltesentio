@@ -18,5 +18,5 @@
 	"packages/shell": "0.5.1",
 	"packages/emulator": "0.4.4",
 	"packages/ipc-sockmap": "0.4.2",
-	"packages/versions": "0.0.0"
+	"packages/versions": "0.1.0"
 }

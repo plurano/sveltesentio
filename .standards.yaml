@@ -5,7 +5,7 @@ repository:
   name: sveltesentio
   visibility: public
   description: ''
-  homepage: ''
+  homepage: 'https://plurano.github.io/sveltesentio/'
   topics: []
 profiles:
   - web-package

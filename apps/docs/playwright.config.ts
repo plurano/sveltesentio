@@ -1,7 +1,10 @@
 import { defineConfig } from '@playwright/test';
 
 const PORT = 4174;
-const BASE_URL = `http://localhost:${PORT}`;
+/** The path GitHub Pages serves the site under; the tests run against that same build. */
+const BASE_PATH = '/sveltesentio';
+/** Ends in a slash, so a test's `./start` resolves below the base path. */
+const BASE_URL = `http://localhost:${PORT}${BASE_PATH}/`;
 /** Upper bound for parallel browser workers (HISS-06); unset, Playwright starts one per two host cores. */
 const MAX_WORKERS = 4;
 
@@ -28,6 +31,7 @@ export default defineConfig({
 	],
 	webServer: {
 		command: 'pnpm build && pnpm preview',
+		env: { DOCS_BASE_PATH: BASE_PATH },
 		url: BASE_URL,
 		reuseExistingServer: false,
 		timeout: 240_000,
