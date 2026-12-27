@@ -46,12 +46,12 @@ own release job differs from it:
 - When the release step itself fails partway, a tag can exist without a publish
   run, and a repeated release run does not find it again. Compare the new tags
   with npm and start the workflow on each missing one.
-- It attests SLSA provenance at Build Level 2 over the published source files
+- It attests SLSA provenance at Build Level 2 over the published files
   and generates one CycloneDX SBOM per published package run as a workflow artifact.
 - Not in place: an SBOM attached to the release, an SBOM attestation, cosign
   signatures, a verifiable npm provenance attestation. All four are tracked in
   [#280](https://github.com/plurano/sveltesentio/issues/280).
-- 19 packages are published, not the 12 named above.
+- Every package under `packages/` is published, not only the 12 named above.
 
 ## Related
 

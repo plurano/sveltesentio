@@ -116,6 +116,10 @@
 		},
 		"packages/ipc-sockmap": {
 			"package-name": "@sveltesentio/ipc-sockmap"
+		},
+		"packages/versions": {
+			"package-name": "@sveltesentio/versions",
+			"initial-version": "0.1.0"
 		}
 	}
 }

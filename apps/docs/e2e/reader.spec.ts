@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Locator, type Page } from '@playwright/test';
 
 import { MAX_ANCESTOR_DEPTH, MAX_PROSE_ELEMENTS, SUBPIXEL, clipped, undrawn } from './drawn';
+import { readerSlug } from './slugs';
 
 /**
  * Guards the markdown reader layout (gap audit C15-2, issue #501): code blocks,
@@ -59,7 +60,7 @@ function docLink(page: Page, slug: string): Locator {
 
 /** Opens a reader page and fails if the slug no longer resolves, so layout checks never run on the 404 page. */
 async function openDoc(page: Page, slug: string): Promise<void> {
-	const response = await page.goto(`/docs/${slug}`, { timeout: NAV_TIMEOUT_MS });
+	const response = await page.goto(`./docs/${slug}`, { timeout: NAV_TIMEOUT_MS });
 	expect(response?.status(), `/docs/${slug} loads`).toBe(200);
 }
 
@@ -176,12 +177,19 @@ async function calloutColours(
 async function readerSlugs(page: Page): Promise<string[]> {
 	await page.setViewportSize(DESKTOP);
 	await openDoc(page, KNOWN_WIDE_SLUGS[0]);
-	const paths = await page
+	const hrefs = await page
 		.locator('aside.sidebar a[href*="/docs/"]')
-		.evaluateAll((links) =>
-			links.map((link) => new URL(link.getAttribute('href') ?? '', location.href).pathname),
-		);
-	const slugs = [...new Set(paths.map((path) => path.replace(/^\/docs\//, '')))];
+		.evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''));
+	const pageUrl = page.url();
+	const targets = hrefs.map((href) => ({
+		href,
+		slug: readerSlug(href, pageUrl, KNOWN_WIDE_SLUGS[0]),
+	}));
+	expect(
+		targets.filter(({ slug }) => slug === undefined).map(({ href }) => href),
+		'every sidebar link stays in the reader',
+	).toEqual([]);
+	const slugs = [...new Set(targets.flatMap(({ slug }) => slug ?? []))];
 	expect(slugs.length, 'the page walk stays inside its bound').toBeLessThanOrEqual(
 		MAX_READER_PAGES,
 	);
@@ -438,6 +446,11 @@ test.describe('apps/docs reader sidebar (C15-2)', () => {
 		const firstTitle = (await heading.textContent({ timeout: NAV_TIMEOUT_MS })) ?? '';
 		expect(firstTitle).not.toBe('');
 
+		// The other groups start closed: open the one that lists the next page.
+		const group = sidebar.locator('details', {
+			has: page.locator(`a[href$="/docs/${CODE_SLUG}"]`),
+		});
+		await group.locator('summary').click({ timeout: NAV_TIMEOUT_MS });
 		await docLink(page, CODE_SLUG).click({ timeout: NAV_TIMEOUT_MS });
 		await expect(page).toHaveURL((url) => url.pathname.endsWith(`/docs/${CODE_SLUG}`), {
 			timeout: NAV_TIMEOUT_MS,
@@ -486,7 +499,7 @@ test.describe('apps/docs reader sidebar (C15-2)', () => {
 test.describe('apps/docs reader routes and reflow (C15-2)', () => {
 	test('an unknown slug marks no sidebar link as current (negative)', async ({ page }) => {
 		await page.setViewportSize(DESKTOP);
-		const response = await page.goto('/docs/this-slug-does-not-exist-ever', {
+		const response = await page.goto('./docs/this-slug-does-not-exist-ever', {
 			timeout: NAV_TIMEOUT_MS,
 		});
 		expect(response?.status()).toBe(404);

@@ -1,7 +1,9 @@
 # @sveltesentio/versions — AGENTS.md
 
 - Data-only pnpm config dependency (`"pnpm": { "config": "./config.yaml" }`); no code, no `exports`.
-- `"private": true`, `0.0.0`, not on npm, not in release-please config yet.
+- Released by release-please as `versions-v*`; npm `0.0.0` = placeholder without config, never use.
+- `fix(deps)` on `config.yaml` = patch, `feat(deps)` = minor.
+- No `engines.node`, no TypeScript peer: `scripts/check-package-archives.mjs` exempts a manifest with `pnpm.config` and no entry point.
 - Floor: `pnpm >=12.26.0`; pnpm `10` unsupported.
 - No pnpmfile: Renovate runs pnpm with `--ignore-pnpmfile`.
 - `config.yaml` = `catalogs.sveltesentio` of root `pnpm-workspace.yaml`; edit both.

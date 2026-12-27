@@ -96,6 +96,24 @@ describe('findSharedVersionFindings', () => {
 		});
 	}
 
+	it('refuses every other catalog in a field that ships', () => {
+		const manifests = [
+			...manifestWith('zod'),
+			{ file: 'packages/a/package.json', manifest: { dependencies: { left: 'catalog:' } } },
+		];
+		assert.deepEqual(findSharedVersionFindings(zod, zod, manifests), [
+			'packages/a/package.json: dependencies left uses catalog:, only devDependencies may',
+		]);
+	});
+
+	it('refuses another setting or catalog in the published file', () => {
+		const config = `${zod}  other:\n    left: 1.0.0\nstrictDepBuilds: false\n`;
+		assert.deepEqual(findSharedVersionFindings(zod, config, manifestWith('zod')), [
+			`${CONFIG_FILE}: strictDepBuilds may not ship, only catalogs.${CATALOG_NAME}`,
+			`${CONFIG_FILE}: catalogs.other may not ship, only catalogs.${CATALOG_NAME}`,
+		]);
+	});
+
 	it('refuses an entry no manifest uses', () => {
 		assert.deepEqual(findSharedVersionFindings(zod, zod, []), [
 			`zod: no workspace manifest uses ${CATALOG_SPEC}, so no gate covers it`,

@@ -202,8 +202,9 @@ jobs:
       - name: Check the release tag again
         run: node scripts/release-tag-check.mjs --no-wait
 
-      # Packages ship files:["src"] with exports → ./src/*.ts, so there is no
-      # build step before publish (the tsc `build` output is never shipped).
+      # Packages ship files:["src"] with exports → ./src/*.ts, and the versions
+      # package ships its config.yaml, so there is no build step before publish
+      # (the tsc `build` output is never shipped).
       # A version the registry already holds is skipped, so a repeated run can
       # still add a missing attestation.
       - name: Publish the package to npm
@@ -213,9 +214,13 @@ jobs:
           NPM_CONFIG_PROVENANCE: 'true' # best-effort npm-native provenance badge
         run: pnpm -r publish --filter="$NAME" --no-git-checks --access public
 
-      # SLSA provenance over the artifacts that are ACTUALLY published (src/),
-      # not the unshipped tsc dist/ the previous workflow mistakenly attested.
+      # SLSA provenance over the artifacts that are ACTUALLY published (src/, or
+      # config.yaml for the versions package), not the unshipped tsc dist/ the
+      # previous workflow mistakenly attested. The action fails when no path
+      # matches a file, and that is after the package reached npm.
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ steps.check.outputs.path }}/src/**
+          subject-path: |
+            ${{ steps.check.outputs.path }}/src/**
+            ${{ steps.check.outputs.path }}/config.yaml

@@ -5,7 +5,7 @@ const NAV_TIMEOUT_MS = 15_000;
 
 test.describe('apps/docs e2e', () => {
 	test('homepage renders package grid and hero actions (C15-1)', async ({ page }) => {
-		await page.goto('/');
+		await page.goto('./');
 
 		await expect(page.locator('h1')).toContainText('sveltesentio');
 		await expect(page.getByRole('heading', { name: /^Packages/ })).toBeVisible();
@@ -21,7 +21,7 @@ test.describe('apps/docs e2e', () => {
 	});
 
 	test('markdown doc page renders prose content and heading (C15-2)', async ({ page }) => {
-		await page.goto('/docs/principles');
+		await page.goto('./docs/principles');
 
 		const prose = page.locator('article.prose');
 		await expect(prose).toBeVisible();
@@ -36,7 +36,7 @@ test.describe('apps/docs e2e', () => {
 	// so these pages drew heavier bold or showed raw `**` before the source fixes.
 	for (const slug of ['compose/charts', 'compose/cookies-authoritative']) {
 		test(`bold prose in ${slug} keeps one weight (positive)`, async ({ page }) => {
-			await page.goto(`/docs/${slug}`, { timeout: NAV_TIMEOUT_MS });
+			await page.goto(`./docs/${slug}`, { timeout: NAV_TIMEOUT_MS });
 
 			const weights = await page
 				.locator('article.prose strong')
@@ -46,7 +46,7 @@ test.describe('apps/docs e2e', () => {
 		});
 
 		test(`prose in ${slug} shows no literal emphasis marker (negative)`, async ({ page }) => {
-			await page.goto(`/docs/${slug}`, { timeout: NAV_TIMEOUT_MS });
+			await page.goto(`./docs/${slug}`, { timeout: NAV_TIMEOUT_MS });
 
 			const prose = await page.locator('article.prose').evaluate((article) => {
 				const copy = article.cloneNode(true);
@@ -60,7 +60,7 @@ test.describe('apps/docs e2e', () => {
 	}
 
 	test('unknown slug displays 404 error page with back link', async ({ page }) => {
-		const response = await page.goto('/docs/this-slug-does-not-exist-ever');
+		const response = await page.goto('./docs/this-slug-does-not-exist-ever');
 		expect(response?.status()).toBe(404);
 
 		await expect(page.locator('h1')).toContainText('404');
@@ -68,10 +68,10 @@ test.describe('apps/docs e2e', () => {
 	});
 
 	test('empty slug redirects to homepage or displays 404', async ({ page }) => {
-		const response = await page.goto('/docs/');
+		const response = await page.goto('./docs/');
 
-		const pathname = new URL(page.url()).pathname;
-		const isHomepage = pathname === '/' || pathname === '';
+		const { pathname } = new URL(page.url());
+		const isHomepage = pathname === '/sveltesentio' || pathname === '/sveltesentio/';
 		const h1Text = (await page.locator('h1').textContent()) ?? '';
 		const is404 = h1Text.includes('404') || (response !== null && response.status() === 404);
 
