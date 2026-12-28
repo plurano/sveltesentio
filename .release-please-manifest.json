@@ -14,7 +14,7 @@
 	"packages/testing": "0.4.4",
 	"packages/mcp": "0.5.3",
 	"packages/api": "0.6.3",
-	"packages/uploads": "0.5.2",
+	"packages/uploads": "0.5.3",
 	"packages/shell": "0.5.1",
 	"packages/emulator": "0.4.4",
 	"packages/ipc-sockmap": "0.4.3",
