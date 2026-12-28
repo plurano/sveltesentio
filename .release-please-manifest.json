@@ -1,5 +1,5 @@
 {
-	"packages/core": "0.7.0",
+	"packages/core": "0.7.1",
 	"packages/ui": "0.10.1",
 	"packages/query": "0.6.1",
 	"packages/forms": "0.6.1",
