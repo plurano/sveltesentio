@@ -23,7 +23,9 @@ const KNOWN_WIDE_SLUGS = [
 ] as const;
 /** Upper bound for the page walk (HISS-02); the sidebar lists the whole registry, 197 pages today. */
 const MAX_READER_PAGES = 400;
-/** Deadline for the whole page walk; 197 pages at five widths took 20 s locally with four workers. */
+/** Parts of the page walk, one test each, so they share the workers (MAX_WORKERS in playwright.config.ts). */
+const PAGE_WALK_PARTS = 4;
+/** Deadline for one part; the walk as a single test took 2.3 to 4 minutes on the hosted runner. */
 const PAGE_WALK_TIMEOUT_MS = 240_000;
 /** Page with many code blocks, a leading callout and Svelte markup inside code fences. */
 const CODE_SLUG = 'compose/progressive-enhancement';
@@ -510,15 +512,20 @@ test.describe('apps/docs reader routes and reflow (C15-2)', () => {
 		await expect(sidebar.locator('a.active')).toHaveCount(0);
 	});
 
-	test('every reader page fits 320 to 1280 px without sideways scrolling (boundary)', async ({
-		page,
-	}) => {
-		test.setTimeout(PAGE_WALK_TIMEOUT_MS);
-		const slugs = await readerSlugs(page);
-		const failures: string[] = [];
-		for (const slug of slugs.slice(0, MAX_READER_PAGES)) {
-			failures.push(...(await reflowFailures(page, slug)));
-		}
-		expect(failures).toEqual([]);
-	});
+	for (let part = 0; part < PAGE_WALK_PARTS; part += 1) {
+		test(`every reader page fits 320 to 1280 px without sideways scrolling, part ${part + 1} of ${PAGE_WALK_PARTS} (boundary)`, async ({
+			page,
+		}) => {
+			test.setTimeout(PAGE_WALK_TIMEOUT_MS);
+			const slugs = (await readerSlugs(page)).filter(
+				(_, index) => index % PAGE_WALK_PARTS === part,
+			);
+			expect(slugs.length, 'the part holds pages').toBeGreaterThan(0);
+			const failures: string[] = [];
+			for (const slug of slugs.slice(0, MAX_READER_PAGES)) {
+				failures.push(...(await reflowFailures(page, slug)));
+			}
+			expect(failures).toEqual([]);
+		});
+	}
 });

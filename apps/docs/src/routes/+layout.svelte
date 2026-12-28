@@ -7,6 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { untrack, type Snippet } from 'svelte';
+	import { canonicalUrl } from '#lib/canonical.js';
 	import type { NavGroup } from '#lib/docs.js';
 	import { siteTheme } from '#lib/theme.svelte.js';
 
@@ -35,6 +36,12 @@
 	}
 
 	const isHealthyPage = $derived(page.status < 400);
+	/** The error page stands for no address of its own, so it names none. */
+	const canonical = $derived(
+		isHealthyPage && page.route.id !== '/404'
+			? canonicalUrl(page.url.pathname, resolve('/'))
+			: undefined,
+	);
 	const activePath = $derived(trimTrailingSlash(page.url.pathname));
 	const isHomeActive = $derived(isHealthyPage && activePath === trimTrailingSlash(resolve('/')));
 	const isStartActive = $derived(
@@ -46,6 +53,12 @@
 		return group.section === 'start' || group.docs.some((doc) => doc.slug === currentSlug);
 	}
 </script>
+
+<svelte:head>
+	{#if canonical}
+		<link rel="canonical" href={canonical} />
+	{/if}
+</svelte:head>
 
 <div class="layout">
 	<a class="skip-link" href="#main">Skip to content</a>

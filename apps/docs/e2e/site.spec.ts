@@ -275,3 +275,30 @@ for (const scheme of ['light', 'dark'] as const) {
 		}
 	});
 }
+
+for (const [route, address] of [
+	['./', ''],
+	['./start', 'start'],
+	['./docs/principles', 'docs/principles'],
+] as const) {
+	test(`${route} names its published address as canonical`, async ({ page }) => {
+		await page.goto(route, { timeout: NAV_TIMEOUT_MS });
+		const link = page.locator('head link[rel="canonical"]');
+		await expect(link).toHaveCount(1);
+		await expect(link).toHaveAttribute('href', `https://plurano.github.io/sveltesentio/${address}`);
+	});
+}
+
+test('following a link moves the canonical address, and the error page has none', async ({
+	page,
+}) => {
+	await openOverview(page);
+	await page
+		.locator('.hero-actions')
+		.getByRole('link', { name: 'Get started' })
+		.click({ timeout: NAV_TIMEOUT_MS });
+	const link = page.locator('head link[rel="canonical"]');
+	await expect(link).toHaveAttribute('href', 'https://plurano.github.io/sveltesentio/start');
+	await page.goto('./404', { timeout: NAV_TIMEOUT_MS });
+	await expect(link).toHaveCount(0);
+});
