@@ -36,9 +36,8 @@
 	}
 
 	const isHealthyPage = $derived(page.status < 400);
-	/** The error page stands for no address of its own, so it names none. */
 	const canonical = $derived(
-		isHealthyPage && page.route.id !== '/404'
+		isHealthyPage && !page.data.hasNoAddress
 			? canonicalUrl(page.url.pathname, resolve('/'))
 			: undefined,
 	);

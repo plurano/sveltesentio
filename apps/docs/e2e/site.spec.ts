@@ -289,9 +289,7 @@ for (const [route, address] of [
 	});
 }
 
-test('following a link moves the canonical address, and the error page has none', async ({
-	page,
-}) => {
+test('following a link moves the canonical address', async ({ page }) => {
 	await openOverview(page);
 	await page
 		.locator('.hero-actions')
@@ -299,6 +297,20 @@ test('following a link moves the canonical address, and the error page has none'
 		.click({ timeout: NAV_TIMEOUT_MS });
 	const link = page.locator('head link[rel="canonical"]');
 	await expect(link).toHaveAttribute('href', 'https://plurano.github.io/sveltesentio/start');
-	await page.goto('./404', { timeout: NAV_TIMEOUT_MS });
-	await expect(link).toHaveCount(0);
 });
+
+for (const route of ['./404', './missing', './docs/missing/page']) {
+	test(`the error page under ${route} names no canonical address`, async ({ page, request }) => {
+		// GitHub Pages answers a missing address with the built error page; the preview server does not.
+		const errorPage = await (await request.get('./404')).text();
+		await page.route(
+			(url) => url.pathname.includes('missing'),
+			(call) => call.fulfill({ status: 404, contentType: 'text/html', body: errorPage }),
+		);
+		await page.goto(route, { timeout: NAV_TIMEOUT_MS });
+		// The served page has no link; the one to catch is added when scripting takes over.
+		await expect(page.locator('html[data-hydrated="true"]')).toHaveCount(1);
+		await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
+		await expect(page.locator('head link[rel="canonical"]')).toHaveCount(0);
+	});
+}

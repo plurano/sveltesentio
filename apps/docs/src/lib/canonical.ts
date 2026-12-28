@@ -7,5 +7,6 @@ import { homepage } from '../../../../package.json';
  */
 export function canonicalUrl(pathname: string, basePath: string): string {
 	const route = pathname.startsWith(basePath) ? pathname.slice(basePath.length) : '';
-	return new URL(route, homepage).href;
+	// `./` keeps a route that starts with a slash below the homepage.
+	return new URL(`./${route}`, homepage).href;
 }
