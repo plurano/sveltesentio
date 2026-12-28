@@ -18,15 +18,18 @@ with a `Migration:` footer.
 
 ## Supply chain
 
-State measured on 2026-12-26 against the newest release of every package. Releases are:
+On 2026-12-28, the npm registry listed provenance for the latest release of
+each of the 20 packages. The subject digest in each attestation matched the
+SHA-512 integrity value in the registry.
 
-- Built in CI from `main` with every GitHub Action pinned to a commit SHA.
-- Attested with [SLSA](https://slsa.dev/) provenance at Build Level 2: the
-  publish job signs a GitHub artifact attestation over the published source
-  files (`packages/*/src/**`).
-- Published with npm provenance: the newest version of every package shows an
-  SLSA provenance attestation in the npm registry
-  (`npm view @sveltesentio/ui dist.attestations`).
+The release workflow runs in CI from `main` with each action pinned to a
+commit. It produces two kinds of evidence.
+
+- The publish job creates a GitHub [SLSA](https://slsa.dev/) Build Level 2
+  attestation for the package source files under `src/`, or for `config.yaml`
+  in the data-only `@sveltesentio/versions` package.
+- npm records provenance for the package archive. To locate the record for
+  the UI package, run `npm view @sveltesentio/ui dist.attestations`.
 
 In a project installed with npm, check registry signatures and available
 provenance attestations for the recorded package names, versions and integrity

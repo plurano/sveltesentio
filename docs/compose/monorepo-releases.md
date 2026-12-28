@@ -60,9 +60,10 @@ repository differs from the recipe below.
   with npm and start the workflow on each missing one.
 - It attests SLSA provenance at Build Level 2 over the published files
   and generates one CycloneDX SBOM per published package run as a workflow artifact.
-- Not in place: an SBOM attached to the release, an SBOM attestation, cosign
-  signatures, a verifiable npm provenance attestation. All four are tracked in
-  [#280](https://github.com/plurano/sveltesentio/issues/280).
+- Check the [npm provenance for each package version](../../SECURITY.md#supply-chain)
+  separately from the GitHub attestation for its source files.
+- [#280](https://github.com/plurano/sveltesentio/issues/280) tracks the remaining
+  work on release SBOMs, SBOM attestations and cosign signatures.
 - Every package under `packages/` is published, not only the 12 named above.
 
 ## Related
@@ -313,17 +314,9 @@ jobs:
           path: sbom.cdx.json
 ```
 
-Three supply-chain invariants per [principles.md §2.5](../principles.md):
-
-1. **`npm publish --provenance`** — SLSA provenance attestation
-   published to the npm registry, verifiable via `npm audit signatures`
-   - `gh attestation verify`.
-2. **CycloneDX SBOM** — generated per package, attested via
-   `actions/attest-sbom`, uploaded as workflow artifact.
-3. **cosign-signable releases** — the GitHub Release already includes
-   `checksums.txt`; cosign signing of that file is a separate
-   workflow step. This repository does not sign yet (see
-   [SECURITY.md](../../SECURITY.md)).
+The example uploads the SBOM as a workflow artifact. It does not sign it or
+attach it to a release. For the evidence that this repository publishes and
+how to verify it, see [Supply chain](../../SECURITY.md#supply-chain).
 
 ## Local release dry-run
 

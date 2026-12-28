@@ -85,8 +85,10 @@ one run per package since 2026-12-25:
 - The file is a workflow artifact that expires with the run. No release
   carries an SBOM yet.
 
-Open in [#280](https://github.com/plurano/sveltesentio/issues/280): an
-SBOM attached to every release, and a verifiable npm provenance attestation.
+Attaching an SBOM to every release remains open in
+[#280](https://github.com/plurano/sveltesentio/issues/280). The npm registry
+provides separate provenance records for the package archives. See the
+[verification instructions](../../SECURITY.md#supply-chain).
 
 ## Incident reporting
 
