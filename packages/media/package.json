@@ -98,6 +98,7 @@
 	"publishConfig": {
 		"access": "public"
 	},
+	"homepage": "https://plurano.github.io/sveltesentio/",
 	"repository": {
 		"directory": "packages/media",
 		"type": "git",

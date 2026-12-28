@@ -17,6 +17,7 @@ import {
 } from './check-package-archives.mjs';
 
 const URL_OF_SOURCE = 'git+https://github.com/example/workspace.git';
+const HOMEPAGE = 'https://example.org/workspace/';
 const LICENCE_TEXT = Buffer.from('EXAMPLE PUBLIC LICENCE\n\nThe full text.\n');
 const NOTICE = `EUPL-1.2 © ${LICENSOR}. Releases up to and including 0.1.0 are MIT.`;
 
@@ -43,6 +44,7 @@ const manifest = (overrides = {}) => ({
 	version: '0.2.0',
 	license: 'EUPL-1.2',
 	repository: { directory: 'packages/alpha', type: 'git', url: URL_OF_SOURCE },
+	homepage: HOMEPAGE,
 	engines: { node: '>=24' },
 	peerDependencies: { typescript: '>=5.5 <7' },
 	...overrides,
@@ -61,6 +63,7 @@ function packageFiles(overrides = {}, manifestOverrides = {}) {
 }
 
 const expected = {
+	homepage: HOMEPAGE,
 	licence: LICENCE_TEXT,
 	license: 'EUPL-1.2',
 	url: URL_OF_SOURCE,
@@ -97,6 +100,7 @@ describe('check-package-archives', () => {
 	};
 
 	const rootManifest = {
+		homepage: HOMEPAGE,
 		license: 'EUPL-1.2',
 		repository: { type: 'git', url: URL_OF_SOURCE },
 		engines: { node: '>=24' },
@@ -225,6 +229,14 @@ describe('check-package-archives', () => {
 			});
 			const withConfig = { 'package/config.yaml': 'catalogs: {}\n' };
 
+			it('checks the homepage even for data-only packages', () => {
+				for (const homepage of [undefined, 'https://old.example.org/']) {
+					assert.deepEqual(gapsOf(withConfig, settings({ homepage })), [
+						`homepage is ${JSON.stringify(homepage)}, expected "${HOMEPAGE}"`,
+					]);
+				}
+			});
+
 			it('needs no node engine and no typescript peer', () => {
 				assert.deepEqual(gapsOf(withConfig, settings()), []);
 			});
@@ -343,12 +355,20 @@ describe('check-package-archives', () => {
 		it('reads the licence, the address and the package folders', async () => {
 			const read = await readExpected(await workspace('expected', rootManifest));
 			assert.equal(read.url, URL_OF_SOURCE);
+			assert.equal(read.homepage, HOMEPAGE);
 			assert.equal(read.license, 'EUPL-1.2');
 			assert.equal(read.node, '>=24');
 			assert.equal(read.typescript, TYPESCRIPT_PEER);
 			assert.equal(read.peers, PEER_RANGES);
 			assert.ok(read.licence.equals(LICENCE_TEXT));
 			assert.deepEqual([...read.directories], [['@example/alpha', 'packages/alpha']]);
+		});
+
+		it('refuses missing or non-HTTPS documentation links at the root', async () => {
+			for (const homepage of [undefined, 'http://example.org/', 'not a URL']) {
+				const dir = await workspace('bad-home', { ...rootManifest, homepage });
+				await assert.rejects(readExpected(dir), /needs an HTTPS homepage/);
+			}
 		});
 
 		it('refuses a root manifest without the address', async () => {

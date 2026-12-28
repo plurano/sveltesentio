@@ -105,6 +105,7 @@
 	"publishConfig": {
 		"access": "public"
 	},
+	"homepage": "https://plurano.github.io/sveltesentio/",
 	"repository": {
 		"directory": "packages/charts",
 		"type": "git",
