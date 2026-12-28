@@ -164,7 +164,7 @@ make dev    # start the documentation site while you work
 make ci     # lint, type check, unit tests and build
 ```
 
-`make verify-all` runs the longer list of checks that a pull request should pass. For those you also need Docker or Podman.
+Run `make verify-all` for the repository checks, including the build, unit tests and documentation checks. You’ll need Docker or Podman. CI runs story accessibility checks (`pnpm test:stories`) and end-to-end tests (`pnpm test:e2e`) separately.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose a change, and the [code of conduct](CODE_OF_CONDUCT.md) applies everywhere in the project. The [repository layout](docs/architecture/repository-layout.md) shows where things are.
 

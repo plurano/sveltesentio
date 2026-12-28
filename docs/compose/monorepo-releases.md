@@ -1,6 +1,6 @@
 # Monorepo releases — release-please per-package, Conventional Commits, SemVer + provenance
 
-sveltesentio ships 12 `@sveltesentio/*` packages from a single pnpm
+sveltesentio publishes its [npm packages](../../README.md#the-packages) from a single pnpm
 workspace. Releases are managed by **release-please** (the default per
 [principles.md §2.7](../principles.md)) against Conventional-Commit
 history. Each package has its own semver track, its own
@@ -64,7 +64,6 @@ repository differs from the recipe below.
   separately from the GitHub attestation for its source files.
 - [#280](https://github.com/plurano/sveltesentio/issues/280) tracks the remaining
   work on release SBOMs, SBOM attestations and cosign signatures.
-- Every package under `packages/` is published, not only the 12 named above.
 
 ## Related
 
