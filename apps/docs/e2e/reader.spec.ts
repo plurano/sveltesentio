@@ -433,6 +433,31 @@ test.describe('apps/docs reader callouts (C15-2)', () => {
 	}
 });
 
+test.describe('apps/docs reader sidebar before the page script', () => {
+	test('a group opened before the page script runs stays open (boundary)', async ({ page }) => {
+		let letScriptsLoad = (): void => undefined;
+		const isOpened = new Promise<void>((resolve) => {
+			letScriptsLoad = resolve;
+		});
+		await page.route('**/*.js', async (route) => {
+			await isOpened;
+			await route.continue();
+		});
+		await page.setViewportSize(DESKTOP);
+		// The held scripts also hold the load event back.
+		await page.goto('./docs/principles', { waitUntil: 'commit' });
+		const group = page.locator('details', {
+			has: page.locator(`a[href$="/docs/${CODE_SLUG}"]`),
+		});
+		await group.locator('summary').click({ timeout: NAV_TIMEOUT_MS });
+		await expect(page.locator('html[data-hydrated="true"]')).toHaveCount(0);
+		await expect(group).toHaveAttribute('open');
+		letScriptsLoad();
+		await expect(page.locator('html[data-hydrated="true"]')).toHaveCount(1);
+		await expect(group).toHaveAttribute('open');
+	});
+});
+
 test.describe('apps/docs reader sidebar (C15-2)', () => {
 	test('sidebar marks the current page and follows navigation (positive)', async ({ page }) => {
 		await page.setViewportSize(DESKTOP);
