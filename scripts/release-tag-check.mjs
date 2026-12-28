@@ -2,8 +2,8 @@
 // published: the tag names a configured package at its own version, sits on
 // main, is not a new version below one already on npm, and every workspace
 // package it depends on is on npm. Writes the package name and path to
-// $GITHUB_OUTPUT. --no-wait leaves out the dependencies, which an earlier run
-// has seen on npm already.
+// $GITHUB_OUTPUT. --identify only resolves the package from the release config.
+// --no-wait leaves out the dependencies, which an earlier check has seen on npm.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +33,11 @@ export function releaseOfTag(tag, config) {
 	if (!Object.hasOwn(config.packages, path)) {
 		throw new Error(`No package in release-please-config.json for tag ${tag}`);
 	}
-	return { path, name: config.packages[path]['package-name'], version: match[2] };
+	const name = config.packages[path]['package-name'];
+	if (typeof name !== 'string' || !/^@[a-z0-9-]+\/[a-z0-9-]+$/u.test(name)) {
+		throw new Error(`Invalid package name in release-please-config.json for tag ${tag}`);
+	}
+	return { path, name, version: match[2] };
 }
 
 /**
@@ -144,6 +148,7 @@ function checkVersion({ name, version }, published) {
 export async function checkReleaseTag({
 	tag,
 	cwd,
+	expectedName,
 	waits = true,
 	lookup = publishedVersions,
 	pause = sleep,
@@ -151,6 +156,9 @@ export async function checkReleaseTag({
 }) {
 	const config = readJson(join(cwd, 'release-please-config.json'));
 	const release = releaseOfTag(tag, config);
+	if (expectedName !== undefined && release.name !== expectedName) {
+		throw new Error(`The tag names ${release.name} but the publish group is for ${expectedName}`);
+	}
 	const manifest = checkCheckout(cwd, release);
 	const wait = { lookup, pause, now, deadline: now() + WAIT_LIMIT_MS };
 	for (const dependency of waits ? workspaceDependencies(cwd, config, manifest) : []) {
@@ -162,11 +170,15 @@ export async function checkReleaseTag({
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	try {
-		const release = await checkReleaseTag({
-			tag: process.env.GITHUB_REF_NAME,
-			cwd: process.cwd(),
-			waits: !process.argv.includes('--no-wait'),
-		});
+		const tag = process.env.GITHUB_REF_NAME;
+		const release = process.argv.includes('--identify')
+			? releaseOfTag(tag, readJson('release-please-config.json'))
+			: await checkReleaseTag({
+					tag,
+					cwd: process.cwd(),
+					expectedName: process.env.EXPECTED_PACKAGE,
+					waits: !process.argv.includes('--no-wait'),
+				});
 		appendFileSync(process.env.GITHUB_OUTPUT, `name=${release.name}\npath=${release.path}\n`);
 	} catch (error) {
 		console.error(`::error::${error instanceof Error ? error.message : String(error)}`);

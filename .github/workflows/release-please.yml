@@ -139,17 +139,35 @@ jobs:
           done <<<"$tags"
           exit "$failed"
 
-  publish:
+  # Resolve the group from trusted code and configuration before taking the
+  # package lock. The publish job checks the tagged checkout under that lock.
+  identify:
     if: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}
-    # One group per tag: a run publishes the package of its own tag only, and
-    # GitHub's single pending slot per group never drops another tag's run. Two
-    # tags of one package can still overlap; the older one is refused when the
-    # newer is on npm before its last check, right before it publishes. A running publish is never cancelled
-    # because cutting it can leave a published package without attestation.
-    # scripts/release-publish-concurrency.test.mjs refuses a publish job without
-    # this group.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      name: ${{ steps.tag.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - id: tag
+        run: node scripts/release-tag-check.mjs --identify
+
+  publish:
+    needs: identify
+    if: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}
+    # Hold the group through both registry checks, publish and attestation.
+    # A third run can replace the one pending for this package. Recover the
+    # displaced tag as described in docs/compose/monorepo-releases.md.
     concurrency:
-      group: release-publish-${{ github.ref }}
+      group: release-publish-${{ needs.identify.outputs.name }}
       cancel-in-progress: false
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -171,6 +189,8 @@ jobs:
       # Also waits until the workspace packages it depends on are on npm.
       - name: Check the release tag
         id: check
+        env:
+          EXPECTED_PACKAGE: ${{ needs.identify.outputs.name }}
         run: node scripts/release-tag-check.mjs
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -196,8 +216,7 @@ jobs:
           output-file: sbom.cdx.json
           artifact-name: sbom.cdx.json
 
-      # Again, because a newer version of the package can reach npm while this
-      # run installs; an older one published after it would become `latest`.
+      # Recheck npm immediately before publish in case the registry changed.
       # The first check has seen the dependencies on npm, so this one never waits.
       - name: Check the release tag again
         run: node scripts/release-tag-check.mjs --no-wait
