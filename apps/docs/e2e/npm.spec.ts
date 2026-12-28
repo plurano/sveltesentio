@@ -9,6 +9,7 @@ function manifest(path: string) {
 	return JSON.parse(readFileSync(join(root, path), 'utf8')) as {
 		name: string;
 		homepage?: string;
+		repository: { url: string };
 		private?: boolean;
 		version: string;
 	};
@@ -22,12 +23,16 @@ for (const width of [390, 1280]) {
 	test(`npm homepages lead to the package directory and install guide at ${width}px`, async ({
 		page,
 	}) => {
-		const homepage = manifest('package.json').homepage;
-		expect(homepage).toMatch(/^https:\/\//);
+		const workspace = manifest('package.json');
+		const repository = new URL(workspace.repository.url);
+		expect(repository.hostname).toBe('github.com');
+		const [, owner, project] = repository.pathname.split('/');
+		const homepage = `https://${owner}.github.io/${project?.replace(/\.git$/, '')}/`;
+		expect(workspace.homepage).toBe(homepage);
 		expect(packages.length).toBeGreaterThan(0);
 		await page.setViewportSize({ width, height: 844 });
 		await page.goto('./', { timeout });
-		expect(new URL(page.url()).pathname).toBe(new URL(String(homepage)).pathname);
+		expect(new URL(page.url()).pathname).toBe(new URL(homepage).pathname);
 		const cards = page.locator('.package-grid .package-card');
 		await expect(cards).toHaveCount(packages.length);
 		for (const pkg of packages) {

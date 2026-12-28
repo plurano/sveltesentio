@@ -78,7 +78,7 @@ release:
     # - 8955a80e shared web versions package and 26bc20e4 Vite 8.4.6: both carry the trailer
     # - cea4acb7 private report link: SECURITY.md only, no package ships it; proven by
     #   scripts/security-policy.test.mjs
-    # - 24e51a35 carries the playwright-suites trailer. It and c9c38b1f set the npm
+    # - 24e51a35 and c9c38b1f set the npm
     #   homepages. apps/docs/e2e/npm.spec.ts checks every public manifest and follows
     #   the install guide at both widths. Both cases fail before c9c38b1f.
     # - 974ea860 changes the release workflow and scripts only. The concurrency and
