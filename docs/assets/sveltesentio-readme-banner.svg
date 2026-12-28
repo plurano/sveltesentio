@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 120" width="1200" height="120" role="img" aria-label="sveltesentio — composable SvelteKit framework, opt-in modules, Svelte 5 runes">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 120" width="1200" height="120" role="img" aria-label="sveltesentio">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#0b1020"/>
@@ -30,8 +30,4 @@
 
   <text x="44" y="74" font-family="ui-sans-serif,Segoe UI,Helvetica,Arial,sans-serif"
         font-size="52" font-weight="700" fill="#e2e8f0" letter-spacing="-1">svelte<tspan fill="url(#accent)">sentio</tspan></text>
-  <g font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="14" fill="#94a3b8">
-    <text x="440" y="52">Svelte 5 runes · SvelteKit · TypeScript</text>
-    <text x="440" y="76">Opt-in modules · OWASP ASVS L2 · WCAG 2.2 AA</text>
-  </g>
 </svg>

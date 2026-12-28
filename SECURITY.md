@@ -18,18 +18,41 @@ with a `Migration:` footer.
 
 ## Supply chain
 
-State measured on 2026-10-11 against the last release (2026-06-20). Releases are:
+On 2026-12-28, the npm registry listed provenance for the latest release of
+each of the 20 packages. The subject digest in each attestation matched the
+SHA-512 integrity value in the registry.
 
-- Built in CI from `main` with every GitHub Action pinned to a commit SHA.
-- Attested with [SLSA](https://slsa.dev/) provenance at Build Level 2: the
-  release job signs a GitHub artifact attestation over the published source
-  files (`packages/*/src/**`).
+The release workflow runs in CI from `main` with each action pinned to a
+commit. It produces two kinds of evidence.
 
-Verify a file of a published package against its attestation:
+- The publish job creates a GitHub [SLSA](https://slsa.dev/) Build Level 2
+  attestation for the package source files under `src/`, or for `config.yaml`
+  in the data-only `@sveltesentio/versions` package.
+- npm records provenance for the package archive. To locate the record for
+  the UI package, run `npm view @sveltesentio/ui dist.attestations`.
+
+For each installed package name and version, npm checks the registry
+signature and any available provenance against the integrity value returned
+by the registry. This command does not compare that value with the lockfile
+or check the files in `node_modules`.
 
 ```bash
-# From a checkout of the release tag, for example core-v0.3.0:
-gh attestation verify packages/core/src/index.ts --repo plurano/sveltesentio
+npm audit signatures --json --include-attestations
+```
+
+A successful audit can include signed packages without provenance. In the
+`verified` list, find each expected package by its exact name and version.
+Check its provenance attestation for the source repository and publishing
+workflow. If the entry or its provenance is missing, the audit did not
+establish provenance for that version.
+
+Check whether this repository has a GitHub attestation for a source file.
+The command checks the file contents and repository. Identical files can
+appear in several releases, so it cannot identify a release by itself.
+
+```bash
+# From a checkout of the release tag, for example ui-v0.10.1:
+gh attestation verify packages/ui/src/index.ts --repo plurano/sveltesentio
 ```
 
 Not in place yet, tracked in
@@ -40,9 +63,7 @@ Not in place yet, tracked in
   exception (rule `HISS-11` in `.standards.yaml`) records the gap and expires
   on 2027-01-09.
 - **cosign signatures.** No release carries a signature or certificate file.
-- **npm provenance.** The release job requests it, but none of the 19 published
-  package versions shows a provenance attestation in the registry.
-- **SBOM.** The release job generates a CycloneDX SBOM as a workflow artifact
+- **SBOM.** The publish job generates a CycloneDX SBOM as a workflow artifact
   that expires with the run. It is not attached to the release.
 
 ## Dependencies
