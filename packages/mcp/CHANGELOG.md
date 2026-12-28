@@ -2,10 +2,9 @@
 
 ## [0.5.3](https://github.com/plurano/sveltesentio/compare/mcp-v0.5.2...mcp-v0.5.3) (2026-12-28)
 
-
 ### Bug Fixes
 
-* link seven packages to the documentation site on npm ([#808](https://github.com/plurano/sveltesentio/issues/808)) ([24e51a3](https://github.com/plurano/sveltesentio/commit/24e51a3543d9615db7c0b1c7801edfc734d7f429))
+- link seven packages to the documentation site on npm ([#808](https://github.com/plurano/sveltesentio/issues/808)) ([24e51a3](https://github.com/plurano/sveltesentio/commit/24e51a3543d9615db7c0b1c7801edfc734d7f429))
 
 ## [0.5.2](https://github.com/golusoris/sveltesentio/compare/mcp-v0.5.1...mcp-v0.5.2) (2026-10-25)
 
