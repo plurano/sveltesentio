@@ -411,7 +411,7 @@ describe('checkReleaseTag', () => {
 		};
 	}
 
-	it('groups release tags by package before checkout checks or npm calls', needsShell, () => {
+	it('groups verified tags by package without calling npm', needsShell, () => {
 		const bin = mkdtempSync(join(repo, 'identify-'));
 		const run = tagRunner(bin);
 		const group = loadWorkflow().jobs.publish.concurrency.group;
@@ -422,13 +422,30 @@ describe('checkReleaseTag', () => {
 			assert.equal(result.output, `name=${name}\npath=${path}\n`);
 			return group.replace('${{ needs.identify.outputs.name }}', name);
 		};
-		const first = groupFor('ipc-sockmap-v0.2.3');
-		assert.equal(groupFor('ipc-sockmap-v0.2.3'), first);
-		assert.equal(groupFor('ipc-sockmap-v0.2.4'), first);
-		assert.notEqual(groupFor('core-v0.2.3'), first);
+		const first = groupFor('core-v0.8.0');
+		assert.equal(groupFor('core-v0.8.0'), first);
+		assert.notEqual(groupFor('ui-v0.10.1'), first);
+		try {
+			write('packages/core/package.json', { name: '@sveltesentio/core', version: '0.8.1' });
+			assert.equal(groupFor('core-v0.8.1'), first);
+		} finally {
+			write('packages/core/package.json', { name: '@sveltesentio/core', version: '0.8.0' });
+		}
 		for (const tag of ['other-v0.2.3', 'core-v0.2.3\nname=other']) {
 			const bad = run(tag, ['--identify']);
 			assert.equal(bad.status, 1);
+			assert.equal(bad.output, '');
+		}
+		assert.equal(existsSync(join(bin, 'calls')), false);
+	});
+
+	it('keeps mistagged releases out of the publish queue', needsShell, () => {
+		const bin = mkdtempSync(join(repo, 'mistag-'));
+		const run = tagRunner(bin);
+		for (const tag of ['core-v0.9.0', 'ipc-sockmap-v0.2.3']) {
+			const bad = run(tag, ['--identify']);
+			assert.equal(bad.status, 1);
+			assert.match(bad.stderr, /The checkout holds/u);
 			assert.equal(bad.output, '');
 		}
 		assert.equal(existsSync(join(bin, 'calls')), false);

@@ -2,7 +2,7 @@
 // published: the tag names a configured package at its own version, sits on
 // main, is not a new version below one already on npm, and every workspace
 // package it depends on is on npm. Writes the package name and path to
-// $GITHUB_OUTPUT. --identify only resolves the package from the release config.
+// $GITHUB_OUTPUT. --identify verifies the checkout without contacting npm.
 // --no-wait leaves out the dependencies, which an earlier check has seen on npm.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -133,6 +133,13 @@ function checkCheckout(cwd, release) {
 	return manifest;
 }
 
+/** Reject a mistag before it can displace a pending publisher for the same package. */
+function identifyRelease(tag, cwd) {
+	const release = releaseOfTag(tag, readJson(join(cwd, 'release-please-config.json')));
+	checkCheckout(cwd, release);
+	return release;
+}
+
 /** Refuses a new version below a published one; a version npm holds may be attested again. */
 function checkVersion({ name, version }, published) {
 	const newer = published.find((candidate) => isLower(version, candidate));
@@ -172,7 +179,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	try {
 		const tag = process.env.GITHUB_REF_NAME;
 		const release = process.argv.includes('--identify')
-			? releaseOfTag(tag, readJson('release-please-config.json'))
+			? identifyRelease(tag, process.cwd())
 			: await checkReleaseTag({
 					tag,
 					cwd: process.cwd(),
