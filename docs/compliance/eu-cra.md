@@ -44,16 +44,16 @@
 
 ## Annex I Part II — Vulnerability handling requirements
 
-| #   | Requirement                                                                                                | Status | Evidence                                                                                                     |
-| --- | ---------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------ |
-| 1   | Identify + document vulnerabilities + components contained in the product, including SBOM.                 | 🔲     | CycloneDX SBOM generated in `release-please.yml` as a workflow artifact; not attached to the release (#280). |
-| 2   | Address + remediate vulnerabilities without delay, including by providing security updates.                | ✅     | SECURITY.md — 48 h ack, 7 d assessment.                                                                      |
-| 3   | Apply effective + regular tests + reviews of security of the product.                                      | ✅     | `make ci` runs on every PR; the Scorecard workflow runs on main and weekly and fails below a score of 7.     |
-| 4   | Once a security update has been made available, publicly disclose information about fixed vulnerabilities. | ✅     | GitHub Security Advisories + CHANGELOG entry.                                                                |
-| 5   | Put in place + enforce a coordinated vulnerability disclosure policy.                                      | ✅     | SECURITY.md.                                                                                                 |
-| 6   | Facilitate the sharing of information about potential vulnerabilities.                                     | ✅     | GitHub private advisory + email intake; `security.txt` planned.                                              |
-| 7   | Provide secure distribution mechanisms for security updates.                                               | 🔲     | npm registry + provenance attestation + Sigstore signing (planned).                                          |
-| 8   | Ensure that security patches are disseminated without delay + free of charge + with advisory information.  | ✅     | npm patch releases + CHANGELOG + GitHub Release notes.                                                       |
+| #   | Requirement                                                                                                | Status | Evidence                                                                                                 |
+| --- | ---------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------- |
+| 1   | Identify + document vulnerabilities + components contained in the product, including SBOM.                 | ⚠️     | CI saves a CycloneDX SBOM as a workflow artifact. Release attachment is planned (#280).                  |
+| 2   | Address + remediate vulnerabilities without delay, including by providing security updates.                | ✅     | SECURITY.md — 48 h ack, 7 d assessment.                                                                  |
+| 3   | Apply effective + regular tests + reviews of security of the product.                                      | ✅     | `make ci` runs on every PR; the Scorecard workflow runs on main and weekly and fails below a score of 7. |
+| 4   | Once a security update has been made available, publicly disclose information about fixed vulnerabilities. | ✅     | GitHub Security Advisories + CHANGELOG entry.                                                            |
+| 5   | Put in place + enforce a coordinated vulnerability disclosure policy.                                      | ✅     | SECURITY.md.                                                                                             |
+| 6   | Facilitate the sharing of information about potential vulnerabilities.                                     | ✅     | GitHub private advisory + email intake; `security.txt` planned.                                          |
+| 7   | Provide secure distribution mechanisms for security updates.                                               | ⚠️     | npm archives have provenance. Separate release signatures are planned (#280).                            |
+| 8   | Ensure that security patches are disseminated without delay + free of charge + with advisory information.  | ✅     | npm patch releases + CHANGELOG + GitHub Release notes.                                                   |
 
 ## Annex II — Information + instructions to users
 

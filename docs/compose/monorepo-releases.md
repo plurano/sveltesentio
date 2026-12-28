@@ -58,8 +58,10 @@ repository differs from the recipe below.
 - When the release step itself fails partway, a tag can exist without a publish
   run, and a repeated release run does not find it again. Compare the new tags
   with npm and start the workflow on each missing one.
-- It attests SLSA provenance at Build Level 2 over the published files
-  and generates one CycloneDX SBOM per published package run as a workflow artifact.
+- The publish job creates a SLSA Build Level 2 attestation for the files in
+  `src/`. For the data-only `@sveltesentio/versions` package, it covers
+  `config.yaml` instead. The job also saves a CycloneDX SBOM as a workflow
+  artifact for each package.
 - Check the [npm provenance for each package version](../../SECURITY.md#supply-chain)
   separately from the GitHub attestation for its source files.
 - [#280](https://github.com/plurano/sveltesentio/issues/280) tracks the remaining
@@ -313,9 +315,13 @@ jobs:
           path: sbom.cdx.json
 ```
 
-The example uploads the SBOM as a workflow artifact. It does not sign it or
-attach it to a release. For the evidence that this repository publishes and
-how to verify it, see [Supply chain](../../SECURITY.md#supply-chain).
+In this example, `actions/attest-sbom` links the SBOM to the package’s
+`package.json`. The workflow uploads the SBOM as an artifact. It does not
+publish a separate signature for the SBOM or attach it to a release.
+
+The [project workflow](../../.github/workflows/release-please.yml) generates
+an SBOM but does not run `actions/attest-sbom`. See [Supply chain](../../SECURITY.md#supply-chain)
+for instructions on checking the source and npm archive attestations.
 
 ## Local release dry-run
 
