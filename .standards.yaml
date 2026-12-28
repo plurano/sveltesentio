@@ -78,7 +78,13 @@ release:
     # - 8955a80e shared web versions package and 26bc20e4 Vite 8.4.6: both carry the trailer
     # - cea4acb7 private report link: SECURITY.md only, no package ships it; proven by
     #   scripts/security-policy.test.mjs
-    since: cea4acb768c886fcdd453428b6d321e4cad46862
+    # - 24e51a35 carries the playwright-suites trailer. It and c9c38b1f set the npm
+    #   homepages. apps/docs/e2e/npm.spec.ts checks every public manifest and follows
+    #   the install guide at both widths. Both cases fail before c9c38b1f.
+    # - 974ea860 changes the release workflow and scripts only. The concurrency and
+    #   tag checks in scripts/release-publish-concurrency.test.mjs and
+    #   scripts/release-tag-check.test.mjs cover the publish slot and mistag refusal.
+    since: 974ea860cada3d6dc9221c32e9d1d75977dd8ccf
     # Accepted in an `E2E-Test:` commit trailer. renovate.json writes this id into updates
     # of packages the Playwright suites load. scripts/renovate-e2e-evidence.test.mjs checks
     # those rules; whether a suite loads a listed package is for the reviewer to confirm.
