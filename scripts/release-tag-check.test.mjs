@@ -601,8 +601,16 @@ function identificationRules(identify, publish, checkAt, tagOnly) {
 			'identification needs only read access',
 		],
 		[
-			trusted?.with.ref === 'main' && trusted.with['persist-credentials'] === false,
+			trusted?.with.ref === undefined &&
+				trusted.with['fetch-depth'] === 0 &&
+				trusted.with['persist-credentials'] === false,
 			'identification needs a trusted checkout',
+		],
+		[
+			identify.steps[0] === trusted &&
+				identify.steps[1]?.run === 'git merge-base --is-ancestor HEAD refs/remotes/origin/main' &&
+				identify.steps.indexOf(tag) > 1,
+			'identification must verify ancestry before running tagged code',
 		],
 		[
 			tag?.run === 'node scripts/release-tag-check.mjs --identify' &&
@@ -705,7 +713,11 @@ describe('release-please.yml publish job', () => {
 		],
 		[
 			'identification needs a trusted checkout',
-			(w) => void delete w.jobs.identify.steps[0].with.ref,
+			(w) => void (w.jobs.identify.steps[0].with.ref = 'main'),
+		],
+		[
+			'identification must verify ancestry before running tagged code',
+			(w) => void w.jobs.identify.steps.splice(1, 1),
 		],
 		[
 			'identification does not return the configured package',

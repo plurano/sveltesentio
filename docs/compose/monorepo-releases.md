@@ -30,8 +30,9 @@ repository differs from the recipe below.
   opens: a commit that joins after it was marked ready needs a new proof.
 - Merge `core` first when a package uses something new from it. A published
   package pins the exact `core` version of its release commit.
-- The release job starts one run per release tag. A read-only job uses the
-  release configuration on `main` to identify the npm package. All versions
+- The release job starts one run per release tag. A read-only job verifies
+  that the tagged commit is on `main`, then reads the package name from that
+  commit. A later rename on `main` cannot redirect a retry. All versions
   and retries of that package share one concurrency group for the entire
   publish job. Other packages can publish in parallel.
 - The publish job checks that the tag names the same package and works from
