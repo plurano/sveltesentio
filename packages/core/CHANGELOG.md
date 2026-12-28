@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/plurano/sveltesentio/compare/core-v0.7.0...core-v0.7.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* link seven packages to the documentation site on npm ([#808](https://github.com/plurano/sveltesentio/issues/808)) ([24e51a3](https://github.com/plurano/sveltesentio/commit/24e51a3543d9615db7c0b1c7801edfc734d7f429))
+
 ## [0.7.0](https://github.com/golusoris/sveltesentio/compare/core-v0.6.1...core-v0.7.0) (2026-10-25)
 
 ### ⚠ BREAKING CHANGES
