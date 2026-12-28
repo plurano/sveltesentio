@@ -2,10 +2,9 @@
 
 ## [0.1.1](https://github.com/plurano/sveltesentio/compare/versions-v0.1.0...versions-v0.1.1) (2026-12-28)
 
-
 ### Bug Fixes
 
-* **deps:** update dependency vite to v8.4.6 ([#814](https://github.com/plurano/sveltesentio/issues/814)) ([26bc20e](https://github.com/plurano/sveltesentio/commit/26bc20e4578344f2ea8cd057b1bb6eb08ca96a53))
+- **deps:** update dependency vite to v8.4.6 ([#814](https://github.com/plurano/sveltesentio/issues/814)) ([26bc20e](https://github.com/plurano/sveltesentio/commit/26bc20e4578344f2ea8cd057b1bb6eb08ca96a53))
 
 ## 0.1.0 (2026-12-26)
 
