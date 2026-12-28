@@ -31,10 +31,10 @@ commit. It produces two kinds of evidence.
 - npm records provenance for the package archive. To locate the record for
   the UI package, run `npm view @sveltesentio/ui dist.attestations`.
 
-In a project installed with npm, check registry signatures and available
-provenance attestations for the recorded package names, versions and integrity
-values. This does not compare the files in `node_modules` with the published
-files.
+For each installed package name and version, npm checks the registry
+signature and any available provenance against the integrity value returned
+by the registry. This command does not compare that value with the lockfile
+or check the files in `node_modules`.
 
 ```bash
 npm audit signatures --json --include-attestations
@@ -46,7 +46,9 @@ Check its provenance attestation for the source repository and publishing
 workflow. If the entry or its provenance is missing, the audit did not
 establish provenance for that version.
 
-Verify one source file against the GitHub attestation of its release:
+Check whether this repository has a GitHub attestation for a source file.
+The command checks the file contents and repository. Identical files can
+appear in several releases, so it cannot identify a release by itself.
 
 ```bash
 # From a checkout of the release tag, for example ui-v0.10.1:
