@@ -32,7 +32,7 @@ sveltesentio/
 │                                   # Sub-exports (ui/toast, media/player, …) are module subpaths, not directories.
 │
 ├── apps/                           # consuming apps (integration tests + showcase)
-│   ├── storybook/                  # Storybook 10 component showcase (Svelte 5; axe via addon-a11y)           [LANDED]
+│   ├── storybook/                  # Storybook 11 component showcase (Svelte 5; axe via addon-a11y)           [LANDED]
 │   ├── docs/                       # docs site (principles/ADRs rendered via mdsvex)                          [LANDED]
 │   ├── integration/                # integration-test app consuming every published package
 │   └── sveltekit-fixture/          # minimal SvelteKit app the reusable ci-sveltekit.yml runs against

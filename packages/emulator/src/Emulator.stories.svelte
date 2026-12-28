@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/svelte-vite';
 	import Emulator from './Emulator.svelte';
 
 	// EmulatorJS is a self-hosted/CDN WASM bundle, NOT an npm module. Without the

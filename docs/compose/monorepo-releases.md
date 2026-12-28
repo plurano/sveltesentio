@@ -16,8 +16,8 @@ This recipe documents the end-to-end flow:
 
 ## State in this repository
 
-Measured on 2026-10-11. The workflows below are the recipe; this repository's
-own release job differs from it:
+The [release workflow](../../.github/workflows/release-please.yml) in this
+repository differs from the recipe below.
 
 - One workflow, `release-please.yml`, opens the release pull requests,
   publishes and attests. No `release-sveltekit.yml` exists here.
@@ -30,16 +30,28 @@ own release job differs from it:
   opens: a commit that joins after it was marked ready needs a new proof.
 - Merge `core` first when a package uses something new from it. A published
   package pins the exact `core` version of its release commit.
-- The release job starts one publish run per release tag. That run works on the
-  tag, not on `main`, so later commits do not reach the package and the signed
-  provenance names the tagged commit. It waits up to ten minutes in
-  total for the workspace packages it depends on to appear on npm, then reads
-  the package's own versions, and reads those once more right before publishing.
-- To repeat a failed publish, start the workflow on the tag:
-  `gh workflow run release-please.yml --ref ui-v0.10.1`. Tags cut before this
-  job existed cannot be published this way; release a new patch instead. The
-  same holds for a version that is not on npm while a higher one is. A version
-  npm already holds can be repeated at any time to add a missing attestation.
+- The release job starts one run per release tag. A read-only job verifies
+  that the tagged commit is on `main`, then checks the tag against the package
+  name and version at that commit. A mistag cannot displace a pending release,
+  and a later rename on `main` cannot redirect a retry. All versions
+  and retries of that package share one concurrency group for the entire
+  publish job. Other packages can publish in parallel.
+- The publish job checks that the tag names the same package and works from
+  the tagged commit so the signed provenance identifies that commit. It waits
+  up to ten minutes in total for workspace dependencies to appear on npm,
+  then checks the package's versions and checks again just before publishing.
+  The group stays locked through attestation.
+- GitHub allows one running publisher and one pending job per package. A new
+  arrival can replace the pending job, even for a different version. After
+  the package's runs finish, compare cancelled and failed tags with npm.
+  Retry missing versions in ascending order, one at a time, on the original
+  tag with `gh workflow run release-please.yml --ref ui-v0.10.1`. Tags whose
+  workflow still groups by tag must also be retried alone, since they do
+  not share the package lock.
+- If npm already has a higher version and the missing version never reached
+  npm, release a new patch to avoid moving `latest` backwards. A tag that
+  predates the publish job also needs a new patch. Retry an already published
+  version on its tag to add a missing attestation.
 - If a `core` version never reached npm and a newer one did, a package that
   pins the missing version cannot be published either. Release a new patch of
   that package too.

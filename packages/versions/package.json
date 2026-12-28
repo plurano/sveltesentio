@@ -23,11 +23,12 @@
 	"publishConfig": {
 		"access": "public"
 	},
+	"homepage": "https://plurano.github.io/sveltesentio/",
 	"repository": {
 		"directory": "packages/versions",
 		"type": "git",
 		"url": "git+https://github.com/plurano/sveltesentio.git"
 	},
 	"type": "module",
-	"version": "0.1.0"
+	"version": "0.1.1"
 }

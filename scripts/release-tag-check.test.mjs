@@ -69,6 +69,13 @@ describe('releaseOfTag', () => {
 	it('refuses a component without a configured package', () => {
 		assert.throws(() => releaseOfTag('other-v0.1.0', config), /No package .* other-v0\.1\.0/u);
 	});
+
+	it('refuses a missing or malformed group name before writing workflow outputs', () => {
+		for (const name of [undefined, '', '@sveltesentio/ui\nname=other', ['@sveltesentio/ui']]) {
+			const packages = { 'packages/ui': { 'package-name': name } };
+			assert.throws(() => releaseOfTag('ui-v0.10.1', { packages }), /Invalid package name/u);
+		}
+	});
 });
 
 describe('isLower', () => {
@@ -382,34 +389,89 @@ describe('checkReleaseTag', () => {
 		assert.deepEqual(asked, ['@sveltesentio/ui', '@sveltesentio/ui']);
 	});
 
-	it('writes the outputs of the run on a tag, and none for a refused tag', needsShell, () => {
+	function tagRunner(bin) {
 		const output = join(repo, 'github-output');
-		const bin = join(repo, 'bin');
-		mkdirSync(bin);
 		const PATH = stubNpm(bin, 1, npmFailure('E404'));
-		const run = (tag, ...args) => {
+		return (tag, args = [], expectedName) => {
 			writeFileSync(output, '', 'utf8');
 			const script = join(scriptsDir, 'release-tag-check.mjs');
 			const result = spawnSync(process.execPath, [script, ...args], {
 				cwd: repo,
 				encoding: 'utf8',
 				timeout: 30_000,
-				env: { ...process.env, PATH, GITHUB_REF_NAME: tag, GITHUB_OUTPUT: output },
+				env: {
+					...process.env,
+					PATH,
+					GITHUB_REF_NAME: tag,
+					GITHUB_OUTPUT: output,
+					EXPECTED_PACKAGE: expectedName,
+				},
 			});
 			return { ...result, output: readFileSync(output, 'utf8') };
 		};
-		const good = run('core-v0.8.0');
+	}
+
+	it('groups verified tags by package without calling npm', needsShell, () => {
+		const bin = mkdtempSync(join(repo, 'identify-'));
+		const run = tagRunner(bin);
+		const group = loadWorkflow().jobs.publish.concurrency.group;
+		const groupFor = (tag) => {
+			const result = run(tag, ['--identify']);
+			assert.equal(result.status, 0, result.stderr);
+			const { name, path } = releaseOfTag(tag, config);
+			assert.equal(result.output, `name=${name}\npath=${path}\n`);
+			return group.replace('${{ needs.identify.outputs.name }}', name);
+		};
+		const first = groupFor('core-v0.8.0');
+		assert.equal(groupFor('core-v0.8.0'), first);
+		assert.notEqual(groupFor('ui-v0.10.1'), first);
+		try {
+			write('packages/core/package.json', { name: '@sveltesentio/core', version: '0.8.1' });
+			assert.equal(groupFor('core-v0.8.1'), first);
+		} finally {
+			write('packages/core/package.json', { name: '@sveltesentio/core', version: '0.8.0' });
+		}
+		for (const tag of ['other-v0.2.3', 'core-v0.2.3\nname=other']) {
+			const bad = run(tag, ['--identify']);
+			assert.equal(bad.status, 1);
+			assert.equal(bad.output, '');
+		}
+		assert.equal(existsSync(join(bin, 'calls')), false);
+	});
+
+	it('keeps mistagged releases out of the publish queue', needsShell, () => {
+		const bin = mkdtempSync(join(repo, 'mistag-'));
+		const run = tagRunner(bin);
+		for (const tag of ['core-v0.9.0', 'ipc-sockmap-v0.2.3']) {
+			const bad = run(tag, ['--identify']);
+			assert.equal(bad.status, 1);
+			assert.match(bad.stderr, /The checkout holds/u);
+			assert.equal(bad.output, '');
+		}
+		assert.equal(existsSync(join(bin, 'calls')), false);
+	});
+
+	it('writes the outputs of the run on a tag, and none for a refused tag', needsShell, () => {
+		const bin = mkdtempSync(join(repo, 'check-'));
+		const run = tagRunner(bin);
+		const good = run('core-v0.8.0', [], '@sveltesentio/core');
 		assert.equal(good.status, 0, good.stderr);
 		assert.equal(good.output, 'name=@sveltesentio/core\npath=packages/core\n');
 		assert.match(readFileSync(join(bin, 'calls'), 'utf8'), /^view @sveltesentio\/core versions /u);
 		// npm holds nothing here: ui only passes when its dependency is not waited for.
-		const again = run('ui-v0.10.1', '--no-wait');
+		const again = run('ui-v0.10.1', ['--no-wait']);
 		assert.equal(again.status, 0, again.stderr);
 		assert.match(readFileSync(join(bin, 'calls'), 'utf8'), /^view @sveltesentio\/ui versions /u);
 		const bad = run('core-v0.9.0');
 		assert.equal(bad.status, 1);
 		assert.equal(bad.output, '');
 		assert.match(bad.stderr, /::error::The checkout holds @sveltesentio\/core@0\.8\.0/u);
+		for (const name of ['', '@sveltesentio/ui']) {
+			const wrongGroup = run('core-v0.8.0', [], name);
+			assert.equal(wrongGroup.status, 1);
+			assert.equal(wrongGroup.output, '');
+			assert.match(wrongGroup.stderr, /publish group is for/u);
+		}
 	});
 
 	it('refuses a checkout that holds another version or package name', async () => {
@@ -544,20 +606,63 @@ describe('first release of a package', () => {
 	});
 });
 
-/** Reasons the publish job could publish something else than its own tag. */
-function publishJobFindings(workflow) {
-	const { publish, 'release-please': release } = workflow.jobs;
+/** Check that the trusted package name also controls the publish job. */
+function identificationRules(identify, publish, checkAt, tagOnly) {
 	const steps = publish.steps;
+	const trusted = identify.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+	const tag = identify.steps.find((step) => step.id === 'tag');
+	return [
+		[identify.if === tagOnly, 'identification runs outside a tag'],
+		[
+			identify.permissions.contents === 'read' && Object.keys(identify.permissions).length === 1,
+			'identification needs only read access',
+		],
+		[
+			trusted?.with.ref === undefined &&
+				trusted.with['fetch-depth'] === 0 &&
+				trusted.with['persist-credentials'] === false,
+			'identification needs a trusted checkout',
+		],
+		[
+			identify.steps[0] === trusted &&
+				identify.steps[1]?.run === 'git merge-base --is-ancestor HEAD refs/remotes/origin/main' &&
+				identify.steps.indexOf(tag) > 1,
+			'identification must verify ancestry before running tagged code',
+		],
+		[
+			tag?.run === 'node scripts/release-tag-check.mjs --identify' &&
+				identify.outputs.name === '${{ steps.tag.outputs.name }}',
+			'identification does not return the configured package',
+		],
+		[publish.needs === 'identify', 'publish does not wait for identification'],
+		[
+			steps[checkAt]?.env?.EXPECTED_PACKAGE === '${{ needs.identify.outputs.name }}',
+			'tag check does not verify the publish group',
+		],
+	];
+}
+
+/** Locate the publish steps by command or action, independent of display names. */
+function publishSteps(steps) {
 	const at = (pattern) =>
 		steps.findIndex((step) => pattern.test(`${step.uses ?? ''}\n${step.run ?? ''}`));
 	const publishStep = steps[at(/\bpnpm\b.*\bpublish\b/)];
 	const attestStep = steps[at(/^actions\/attest-build-provenance@/)];
 	const checkout = steps[at(/^actions\/checkout@/)];
 	const checkAt = at(/^node scripts\/release-tag-check\.mjs$/m);
+	return { at, publishStep, attestStep, checkout, checkAt };
+}
+
+/** Reasons the publish job could publish something else than its own tag. */
+function publishJobFindings(workflow) {
+	const { identify, publish, 'release-please': release } = workflow.jobs;
+	const steps = publish.steps;
+	const { at, publishStep, attestStep, checkout, checkAt } = publishSteps(steps);
 	const startStep = release.steps.find((step) => /\bgh workflow run\b/.test(step.run ?? ''));
 	const tagOnly =
 		"${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}";
 	const rules = [
+		...identificationRules(identify, publish, checkAt, tagOnly),
 		[publish.if === tagOnly, 'publish job runs outside a tag'],
 		[checkout.with.ref === undefined, 'publish job checks out another ref'],
 		[checkout.with['fetch-depth'] === 0, 'publish job cannot see main'],
@@ -597,7 +702,9 @@ function publishJobFindings(workflow) {
 		[release.permissions['id-token'] === undefined, 'release job can sign'],
 		[release.permissions.actions === 'write', 'release job cannot start runs'],
 		[
-			[...steps, ...release.steps].every((step) => !(step.run ?? '').includes('${{')),
+			[...identify.steps, ...steps, ...release.steps].every(
+				(step) => !(step.run ?? '').includes('${{'),
+			),
 			'expression inside a run script',
 		],
 	];
@@ -616,6 +723,28 @@ describe('release-please.yml publish job', () => {
 	});
 
 	const planted = [
+		['identification runs outside a tag', (w) => void delete w.jobs.identify.if],
+		[
+			'identification needs only read access',
+			(w) => void (w.jobs.identify.permissions['id-token'] = 'write'),
+		],
+		[
+			'identification needs a trusted checkout',
+			(w) => void (w.jobs.identify.steps[0].with.ref = 'main'),
+		],
+		[
+			'identification must verify ancestry before running tagged code',
+			(w) => void w.jobs.identify.steps.splice(1, 1),
+		],
+		[
+			'identification does not return the configured package',
+			(w) => void (w.jobs.identify.outputs.name = '${{ github.ref }}'),
+		],
+		['publish does not wait for identification', (w) => void delete w.jobs.publish.needs],
+		[
+			'tag check does not verify the publish group',
+			(w) => void delete find(w, /release-tag-check/).env.EXPECTED_PACKAGE,
+		],
 		['publish job runs outside a tag', (w) => void (w.jobs.publish.if = "github.ref != ''")],
 		['publish job checks out another ref', (w) => void (find(w, /checkout@/).with.ref = 'main')],
 		['publish job cannot see main', (w) => void delete find(w, /checkout@/).with['fetch-depth']],

@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/svelte-vite';
 	import CommandPalette from './CommandPalette.svelte';
 	import { CommandRegistry } from './registry.js';
 	import { assertCentreHit, assertRectInside, waitForElement } from '../../test/top-layer-probe.js';

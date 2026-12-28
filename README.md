@@ -1,17 +1,15 @@
 <!-- markdownlint-disable MD013 MD033 MD041 -->
 <div align="center">
-  <img src="docs/assets/sveltesentio-readme-banner.svg" alt="sveltesentio" height="120" />
+  <img src="docs/assets/sveltesentio-readme-banner.svg" alt="sveltesentio" width="100%" />
 </div>
 
-sveltesentio is a set of npm packages that add the common parts of a web app to SvelteKit: buttons and dialogs, forms, sign-in, typed API calls, translations, charts and more.
-
-If you build apps with [SvelteKit](https://svelte.dev/docs/kit), you probably write these parts again for every project. Here each part is its own package, so you add only the ones you need. The components are made to work with a keyboard and a screen reader, and every component change is tested for accessibility in three browsers.
-
-All packages are on npm, but they are still below version 1.0, so an update can change how something works.
+sveltesentio gives you SvelteKit components and npm packages for forms, sign-in, API calls, charts and translations.
 
 [![Documentation](https://img.shields.io/badge/Documentation-read-3b82f6?style=for-the-badge&labelColor=111a35)](https://plurano.github.io/sveltesentio/)
 [![Licence](https://img.shields.io/badge/Licence-EUPL--1.2-06b6d4?style=for-the-badge&labelColor=111a35)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-8b5cf6?style=for-the-badge&labelColor=111a35&logo=discord&logoColor=white)](https://discord.gg/xrNmh56vb7)
+
+Building an app with [SvelteKit](https://svelte.dev/docs/kit)? Start with a button below or [browse the packages](https://plurano.github.io/sveltesentio/#packages-heading) and install just the ones you need. All packages are still below 1.0, so a minor update can change how they work.
 
 ## Get started
 

@@ -1,7 +1,7 @@
 {
 	"description": "Thin LayerChart wrappers with a WCAG 2.2 AA accessibility envelope (ChartFigure) and dashboard presets",
 	"devDependencies": {
-		"@storybook/addon-svelte-csf": "catalog:sveltesentio",
+		"@storybook/svelte-vite": "catalog:sveltesentio",
 		"@sveltejs/vite-plugin-svelte": "catalog:sveltesentio",
 		"@sveltesentio/testing": "workspace:*",
 		"@testing-library/jest-dom": "^8.0.0",
@@ -105,6 +105,7 @@
 	"publishConfig": {
 		"access": "public"
 	},
+	"homepage": "https://plurano.github.io/sveltesentio/",
 	"repository": {
 		"directory": "packages/charts",
 		"type": "git",

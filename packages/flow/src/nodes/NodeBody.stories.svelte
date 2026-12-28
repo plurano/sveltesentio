@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/svelte-vite';
 	import NodeBody from './NodeBody.svelte';
 	import { deriveNodeView, type ExampleNodeKind } from '../node-view.js';
 

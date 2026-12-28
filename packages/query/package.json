@@ -44,6 +44,7 @@
 		"src",
 		"CHANGELOG.md"
 	],
+	"homepage": "https://plurano.github.io/sveltesentio/",
 	"keywords": [
 		"sveltesentio",
 		"tanstack-query",
@@ -88,5 +89,5 @@
 	},
 	"sideEffects": false,
 	"type": "module",
-	"version": "0.6.0"
+	"version": "0.6.1"
 }

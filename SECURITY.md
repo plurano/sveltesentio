@@ -28,17 +28,20 @@ State measured on 2026-12-26 against the newest release of every package. Releas
   SLSA provenance attestation in the npm registry
   (`npm view @sveltesentio/ui dist.attestations`).
 
-Verify the packages your app installed. In a project installed with npm, run:
+In a project installed with npm, check registry signatures and available
+provenance attestations for the recorded package names, versions and integrity
+values. This does not compare the files in `node_modules` with the published
+files.
 
 ```bash
-npm audit signatures
+npm audit signatures --json --include-attestations
 ```
 
-npm checks the registry signature of every downloaded package and, where a
-package has one, its provenance attestation. It prints how many it verified. It exits with an error
-when a signature or an attestation does not match. To see the source repository
-and the workflow of one package, open its npm page or run
-`npm audit signatures --json --include-attestations`.
+A successful audit can include signed packages without provenance. In the
+`verified` list, find each expected package by its exact name and version.
+Check its provenance attestation for the source repository and publishing
+workflow. If the entry or its provenance is missing, the audit did not
+establish provenance for that version.
 
 Verify one source file against the GitHub attestation of its release:
 
