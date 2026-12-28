@@ -225,6 +225,9 @@ export function archiveGaps(files, expected) {
 	if (manifest.private === true) return { name: manifest.name, published: false, gaps: [] };
 
 	const gaps = [...licenceGaps(files, expected)];
+	if (manifest.homepage !== expected.homepage) {
+		gaps.push(`homepage is ${JSON.stringify(manifest.homepage)}, expected "${expected.homepage}"`);
+	}
 	if (manifest.license !== expected.license) {
 		gaps.push(`license is ${JSON.stringify(manifest.license)}, expected "${expected.license}"`);
 	}
@@ -239,6 +242,17 @@ export function archiveGaps(files, expected) {
 	return { name: manifest.name, published: true, gaps };
 }
 
+/** Require the workspace documentation link before checking package archives. */
+function checkHomepage(manifest) {
+	if (
+		typeof manifest.homepage !== 'string' ||
+		!URL.canParse(manifest.homepage) ||
+		new URL(manifest.homepage).protocol !== 'https:'
+	) {
+		throw new Error('the root package.json needs an HTTPS homepage');
+	}
+}
+
 /** Reads what the archives are compared against from the workspace at `dir`. */
 export async function readExpected(dir) {
 	const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
@@ -249,6 +263,7 @@ export async function readExpected(dir) {
 	) {
 		throw new Error('the root package.json needs a license, a repository.url and an engines.node');
 	}
+	checkHomepage(manifest);
 	const entries = await readdir(join(dir, 'packages'), { withFileTypes: true });
 	if (entries.length > ARCHIVE_LIMIT) {
 		throw new Error(`packages/ holds more than ${ARCHIVE_LIMIT} entries`);
@@ -263,6 +278,7 @@ export async function readExpected(dir) {
 		licence: await readFile(join(dir, 'LICENSE')),
 		license: manifest.license,
 		url: manifest.repository.url,
+		homepage: manifest.homepage,
 		node: manifest.engines.node,
 		typescript: TYPESCRIPT_PEER,
 		peers: PEER_RANGES,

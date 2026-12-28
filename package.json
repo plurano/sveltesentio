@@ -2,6 +2,7 @@
 	"name": "sveltesentio",
 	"private": true,
 	"license": "EUPL-1.2",
+	"homepage": "https://plurano.github.io/sveltesentio/",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/plurano/sveltesentio.git"

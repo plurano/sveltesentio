@@ -85,6 +85,7 @@
 	"publishConfig": {
 		"access": "public"
 	},
+	"homepage": "https://plurano.github.io/sveltesentio/",
 	"repository": {
 		"directory": "packages/collab",
 		"type": "git",
