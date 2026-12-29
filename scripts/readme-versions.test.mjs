@@ -44,7 +44,7 @@ function versionClaims(source) {
 		}
 		if (!release.test(line)) return false;
 		const history = ['licence', 'license', 'compatibility'].includes(section);
-		if (/^#{2,6}\s/.test(line)) return heading !== null || !history;
+		if (/^\s*#{2,6}\s/.test(line)) return heading !== null || !history;
 		if (/^(?:the )?packages$/.test(section)) {
 			return line.includes('@sveltesentio/') && line.includes('|');
 		}
@@ -155,6 +155,8 @@ test('versioned headings cannot hide stale status claims', () => {
 	]);
 	assert.equal(versionClaims('## Orchestration surface (v0.6.0)').length, 1);
 	assert.equal(versionClaims('## Usage\n### Adapters (v0.6.0)').length, 1);
+	assert.equal(versionClaims('## Usage\n\n> ### Adapters (v0.6.0)').length, 1);
+	assert.equal(versionClaims('## Usage\n\n- ### Adapters (v0.6.0)').length, 1);
 	assert.equal(versionClaims('## Licence (v0.6.0)').length, 1);
 	assert.deepEqual(versionClaims('## Status\n\n```sh\n## Setup 1.2.3\n```\n\nShipped v1.2.2'), [
 		'Shipped v1.2.2',
