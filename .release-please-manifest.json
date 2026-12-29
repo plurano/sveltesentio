@@ -8,7 +8,7 @@
 	"packages/realtime": "0.8.2",
 	"packages/flow": "0.7.3",
 	"packages/media": "0.7.0",
-	"packages/charts": "0.8.0",
+	"packages/charts": "0.8.1",
 	"packages/ai": "0.7.1",
 	"packages/collab": "0.7.0",
 	"packages/testing": "0.4.4",
