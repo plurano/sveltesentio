@@ -1,104 +1,83 @@
-// Holds the release workflow to its SBOM promise (docs/principles.md §2.5):
-// the CycloneDX SBOM is generated before any package reaches the registry,
-// and a failing SBOM step stops the release. The workflow has no script of
-// its own, so this test reads the step list of release-please.yml by its
-// indentation, the way ci-sveltekit-coverage.test.mjs reads its step.
+// Holds the release to its SBOM promise (docs/principles.md §2.5): the isolated
+// builder writes a CycloneDX SBOM next to the tarball, and attach uploads both
+// to the GitHub release. That the SBOM is made before it is hashed, signed and
+// attested, and that no builder step may fail unnoticed, is checked in
+// release-build-isolation.test.mjs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual as same } from 'node:util';
+import { parse } from 'yaml';
 
-const workflow = join(
-	fileURLToPath(new URL('.', import.meta.url)),
-	'..',
-	'.github',
-	'workflows',
-	'release-please.yml',
-);
+const read = (name) =>
+	readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8');
+const load = () => ({ builder: read('release-build.yml'), caller: read('release-please.yml') });
 
-const STEP_START = '      - ';
-const STEP_BODY = '        ';
+const HANDED_OVER = [
+	'dist/*.tgz',
+	'dist/sbom.cdx.json',
+	'dist/checksums.txt',
+	'dist/checksums.txt.sigstore.json',
+];
+const UPLOAD =
+	/gh release upload "\$TAG"\s+"\$\{tarballs\[0\]\}"\s+dist\/sbom\.cdx\.json\s+dist\/checksums\.txt\s+dist\/checksums\.txt\.sigstore\.json\s+--clobber\s/;
 
-/** The steps of the workflow's jobs, each as the list of its lines. */
-function steps(source) {
-	const found = [];
-	for (const line of source.split('\n')) {
-		if (line.startsWith(STEP_START)) {
-			found.push([line]);
-		} else if (found.length > 0 && line.startsWith(STEP_BODY)) {
-			found.at(-1).push(line);
-		}
-	}
-	return found;
+/** Every reason a release could end without its SBOM; empty when none. */
+function sbomFindings({ builder, caller }) {
+	const { steps } = parse(builder).jobs.build;
+	const settings = (action) => steps.find((step) => step.uses?.startsWith(`${action}@`))?.with;
+	const upload = settings('actions/upload-artifact');
+	const attach = parse(caller).jobs.attach.steps.at(-1).run.replace(/\\\n/g, ' ');
+	return [
+		[
+			same(settings('anchore/sbom-action'), {
+				format: 'cyclonedx-json',
+				'output-file': 'dist/sbom.cdx.json',
+				'upload-artifact': false,
+			}),
+			'the SBOM step does not write only dist/sbom.cdx.json as CycloneDX',
+		],
+		[
+			same(upload?.path.trim().split('\n'), HANDED_OVER) && upload['if-no-files-found'] === 'error',
+			'the builder does not hand over the SBOM',
+		],
+		[UPLOAD.test(attach), 'the SBOM is not attached to the release'],
+	]
+		.filter(([holds]) => !holds)
+		.map(([, finding]) => finding);
 }
 
-const isSbom = (step) => step.some((line) => /\buses: anchore\/sbom-action@/.test(line));
-const isPublish = (step) => step.some((line) => /\bpnpm (-r )?publish\b/.test(line));
+const WRONG_STEP = 'the SBOM step does not write only dist/sbom.cdx.json as CycloneDX';
+const PLANTED = [
+	[WRONG_STEP, 'builder', 'format: cyclonedx-json', 'format: spdx-json'],
+	[WRONG_STEP, 'builder', 'upload-artifact: false', 'upload-artifact: true'],
+	[WRONG_STEP, 'builder', 'output-file: dist/sbom.cdx.json', 'output-file: sbom.cdx.json'],
+	[
+		'the builder does not hand over the SBOM',
+		'builder',
+		/(dist\/\*\.tgz\n) +dist\/sbom\.cdx\.json\n/,
+		'$1',
+	],
+	[
+		'the builder does not hand over the SBOM',
+		'builder',
+		'if-no-files-found: error',
+		'if-no-files-found: warn',
+	],
+	['the SBOM is not attached to the release', 'caller', / +dist\/sbom\.cdx\.json \\\n/, ''],
+];
 
-/** Every reason the SBOM step breaks the promise; empty when it holds. */
-export function sbomFindings(source) {
-	const list = steps(source);
-	const sbom = list.findIndex(isSbom);
-	const publish = list.findIndex(isPublish);
-	if (sbom < 0) return ['no anchore/sbom-action step'];
-	if (publish < 0) return ['no publish step'];
-	const findings = [];
-	if (sbom > publish) findings.push('SBOM step runs after the publish step');
-	const soft = list[sbom].find((line) => /^\s+(- )?continue-on-error:/.test(line));
-	if (soft !== undefined && !/continue-on-error:\s*false\s*(#.*)?$/.test(soft)) {
-		findings.push(`SBOM step tolerates its own failure (${soft.trim()})`);
+describe('release SBOM', () => {
+	it('reaches the GitHub release', () => {
+		assert.deepEqual(sbomFindings(load()), []);
+	});
+
+	for (const [index, [finding, file, from, to]] of PLANTED.entries()) {
+		it(`refuses defect ${index + 1}: ${finding}`, () => {
+			const sources = load();
+			const planted = sources[file].replace(from, to);
+			assert.notEqual(planted, sources[file], 'the defect was not planted');
+			assert.deepEqual(sbomFindings({ ...sources, [file]: planted }), [finding]);
+		});
 	}
-	return findings;
-}
-
-const step = (...lines) => lines.map((line) => `${STEP_BODY}${line}`).join('\n');
-const sbomStep = (extra = '') =>
-	`${STEP_START}name: Generate SBOM\n${extra}${step('uses: anchore/sbom-action@0123 # v0', 'with:', '  format: cyclonedx-json')}\n`;
-const publishStep = `${STEP_START}name: Publish\n${step('run: pnpm -r publish --access public')}\n`;
-const job = (...parts) => `jobs:\n  release:\n    steps:\n${parts.join('')}`;
-
-describe('release-please.yml SBOM step', () => {
-	it('holds for the workflow in this repository', () => {
-		assert.deepEqual(sbomFindings(readFileSync(workflow, 'utf8')), []);
-	});
-
-	it('accepts an SBOM step before publish', () => {
-		assert.deepEqual(sbomFindings(job(sbomStep(), publishStep)), []);
-	});
-
-	it('accepts an explicit continue-on-error: false', () => {
-		const strict = sbomStep(`${STEP_BODY}continue-on-error: false\n`);
-		assert.deepEqual(sbomFindings(job(strict, publishStep)), []);
-	});
-
-	it('refuses an SBOM step after publish', () => {
-		assert.deepEqual(sbomFindings(job(publishStep, sbomStep())), [
-			'SBOM step runs after the publish step',
-		]);
-	});
-
-	it('refuses continue-on-error: true on the SBOM step', () => {
-		const soft = sbomStep(`${STEP_BODY}continue-on-error: true\n`);
-		assert.deepEqual(sbomFindings(job(soft, publishStep)), [
-			'SBOM step tolerates its own failure (continue-on-error: true)',
-		]);
-	});
-
-	it('refuses an expression-valued continue-on-error', () => {
-		const soft = sbomStep(`${STEP_BODY}continue-on-error: \${{ github.event_name == 'push' }}\n`);
-		assert.equal(sbomFindings(job(soft, publishStep)).length, 1);
-	});
-
-	it('refuses a workflow without an SBOM step or without a publish step', () => {
-		assert.deepEqual(sbomFindings(job(publishStep)), ['no anchore/sbom-action step']);
-		assert.deepEqual(sbomFindings(job(sbomStep())), ['no publish step']);
-	});
-
-	it('reads a step that starts with its uses line', () => {
-		const bare = `${STEP_START}uses: anchore/sbom-action@0123 # v0\n`;
-		assert.deepEqual(sbomFindings(job(publishStep, bare)), [
-			'SBOM step runs after the publish step',
-		]);
-	});
 });

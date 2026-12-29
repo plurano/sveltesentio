@@ -104,7 +104,7 @@ praetorctl audit
 
 ## What this repo is
 
-pnpm monorepo, 19 `@sveltesentio/*` code packages + data-only `packages/versions` (shared pnpm catalog). SvelteKit analog of plurano/golusoris. Svelte 5 runes + TypeScript. Compliance: ASVS L2, WCAG 2.2 AA, SLSA L2 (#280 tracks L3), EU CRA, EU AI Act. Pointers: [docs/principles.md](docs/principles.md) (§2), [docs/ux-principles.md](docs/ux-principles.md) (§3).
+pnpm monorepo, 19 `@sveltesentio/*` code packages + data-only `packages/versions` (shared pnpm catalog). SvelteKit analog of plurano/golusoris. Svelte 5 runes + TypeScript. Compliance: ASVS L2, WCAG 2.2 AA, SLSA L3, EU CRA, EU AI Act. Pointers: [docs/principles.md](docs/principles.md) (§2), [docs/ux-principles.md](docs/ux-principles.md) (§3).
 
 ## HISS in this repository
 
@@ -141,7 +141,7 @@ Skills: `/wire-module`, `/scaffold-route`, `/add-shadcn`, `/add-storybook`. `mak
 
 ## Upstream docs + CI
 
-Pinned snapshots: `docs/upstream/`. Peer ranges: each `packages/*/package.json` `peerDependencies`. PR gates: commitlint, eslint, prettier, tsc, vitest (>=70%, >=85% auth/forms), Playwright, axe-core, `pnpm audit --audit-level=high`, CodeQL. Config: `.github/workflows/ci.yml`. Release: SLSA L2 provenance; L3 open (#280).
+Pinned snapshots: `docs/upstream/`. Peer ranges: each `packages/*/package.json` `peerDependencies`. PR gates: commitlint, eslint, prettier, tsc, vitest (>=70%, >=85% auth/forms), Playwright, axe-core, `pnpm audit --audit-level=high`, CodeQL. Config: `.github/workflows/ci.yml`. Release: SLSA L3 (`release-build.yml`).
 
 ## When in doubt
 

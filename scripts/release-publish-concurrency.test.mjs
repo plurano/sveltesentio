@@ -2,7 +2,7 @@
 // publishes to npm declares a job-level concurrency group that is the same for
 // every version and retry of one package, with cancel-in-progress kept false.
 // Independent packages need separate groups so dependencies can publish. Reads
-// release-please.yml by indentation, the way release-sbom.test.mjs reads steps.
+// release-please.yml by indentation and refuses the forms it cannot read.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,6 +32,8 @@ const PLAIN_VALUE = /^[A-Za-z0-9_$]/;
 const EXPRESSION = /\$\{\{(.*?)\}\}/g;
 const PACKAGE_NAME = 'needs.identify.outputs.name';
 const PACKAGE_GROUP = 'publish-${{ needs.identify.outputs.name }}';
+const PLAIN_JOB_ID = /^[A-Za-z0-9_-]+$/;
+const BUILDER_WORKFLOW = './.github/workflows/release-build.yml';
 
 /** Scalar text after a YAML colon, with quotes and trailing comments removed. */
 function stripComment(raw) {
@@ -184,24 +186,98 @@ function jobConcurrencyFindings(job) {
 	return findings;
 }
 
-const isPublish = (step) => step.some((line) => /\bpnpm (-r )?publish\b/.test(line));
-
-/** Every reason the publish job breaks its concurrency promise; empty when it holds. */
-export function publishConcurrencyFindings(source) {
-	const publishJobs = parseJobs(source).filter((job) => jobSteps(job.lines).some(isPublish));
-	if (publishJobs.length === 0) return ['no publish step'];
-	return publishJobs.flatMap(jobConcurrencyFindings);
+/** Job-level `needs:` entries, each with inline scalar/list and 6-space block lines. */
+function needsEntries(jobLines) {
+	const entries = [];
+	let active = null;
+	for (const line of jobLines) {
+		if (/^ {4}[^ ]/.test(line)) {
+			const match = /^ {4}needs:(.*)$/.exec(line);
+			active = match !== null ? { inline: stripComment(match[1]), block: [] } : null;
+			if (active !== null) entries.push(active);
+		} else if (active !== null && line.startsWith('      ')) {
+			active.block.push(line);
+		}
+	}
+	return entries;
 }
 
-function publishJob(concurrency = '') {
+function parseNeedsEntry({ inline, block }) {
+	if (inline !== '' && block.length > 0)
+		return { names: [], finding: 'needs mixes scalar and block forms' };
+	if (inline !== '') {
+		if (PLAIN_JOB_ID.test(inline)) return { names: [inline], finding: null };
+		const flow = /^\[(.*)\]$/.exec(inline);
+		if (flow === null) return { names: [], finding: `needs form not read (${inline})` };
+		const names = flow[1].split(',').map((item) => stripComment(item));
+		if (names.length === 0 || names.some((name) => !PLAIN_JOB_ID.test(name))) {
+			return { names: [], finding: `needs form not read (${inline})` };
+		}
+		return { names, finding: null };
+	}
+	const names = [];
+	for (const line of block) {
+		const item = /^ {6}-\s*(.*)$/.exec(line);
+		const name = item !== null ? stripComment(item[1]) : '';
+		if (!PLAIN_JOB_ID.test(name)) {
+			return { names: [], finding: `needs line not read (${line.trim()})` };
+		}
+		names.push(name);
+	}
+	return names.length > 0
+		? { names, finding: null }
+		: { names: [], finding: 'needs block is empty' };
+}
+
+function jobNeedsFindings(job, builderNames) {
+	if (builderNames.length === 0) return [`no job calls ${BUILDER_WORKFLOW}`];
+	const entries = needsEntries(job.lines);
+	if (entries.length === 0) return [`job ${job.name} has no needs`];
+	if (entries.length > 1) return [`job ${job.name} declares needs more than once`];
+	const { names, finding } = parseNeedsEntry(entries[0]);
+	if (finding !== null) return [finding];
+	const findings = [];
+	for (const required of ['identify', ...builderNames]) {
+		if (!names.includes(required)) {
+			findings.push(`job ${job.name} does not wait for ${required}`);
+		}
+	}
+	return findings;
+}
+
+const isBuilderJob = (job) =>
+	job.lines.some(
+		(line) =>
+			/^ {4}uses:/.test(line) && stripComment(line.replace(/^ {4}uses:/, '')) === BUILDER_WORKFLOW,
+	);
+const isPublish = (step) => step.some((line) => /\bpnpm (-r )?publish\b/.test(line));
+
+/** Every reason the publish job breaks its concurrency or build-order promise; empty when it holds. */
+export function publishConcurrencyFindings(source) {
+	const jobs = parseJobs(source);
+	const publishJobs = jobs.filter((job) => jobSteps(job.lines).some(isPublish));
+	if (publishJobs.length === 0) return ['no publish step'];
+	const builderNames = jobs.filter(isBuilderJob).map((job) => job.name);
+	return publishJobs.flatMap((job) => [
+		...jobConcurrencyFindings(job),
+		...jobNeedsFindings(job, builderNames),
+	]);
+}
+
+function publishJob(
+	concurrency = '',
+	{ needs = '    needs: [identify, build]', includeBuilder = true } = {},
+) {
 	return [
 		'jobs:',
+		...(includeBuilder ? ['  build:', '    needs: identify', `    uses: ${BUILDER_WORKFLOW}`] : []),
 		'  release-please:',
+		...(needs === '' ? [] : [needs]),
 		...(concurrency === '' ? [] : [concurrency]),
 		'    runs-on: ubuntu-26.04',
 		'    steps:',
 		'      - name: Publish packages to npm',
-		'        run: pnpm -r publish --no-git-checks --access public',
+		'        run: pnpm publish "$TARBALL" --provenance --no-git-checks --access public',
 	].join('\n');
 }
 
@@ -219,6 +295,9 @@ const nonPublishWorkflow = [
 
 const otherJobOnlyWorkflow = [
 	'jobs:',
+	'  build:',
+	'    needs: identify',
+	`    uses: ${BUILDER_WORKFLOW}`,
 	'  format-release-pr:',
 	'    concurrency:',
 	'      group: release-pr-format',
@@ -226,9 +305,10 @@ const otherJobOnlyWorkflow = [
 	'    steps:',
 	'      - run: pnpm exec prettier --check .',
 	'  release-please:',
+	'    needs: [identify, build]',
 	'    runs-on: ubuntu-26.04',
 	'    steps:',
-	'      - run: pnpm -r publish --access public',
+	'      - run: pnpm publish "$TARBALL" --access public',
 ].join('\n');
 
 describe('release-please.yml publish concurrency: positive', () => {
@@ -336,9 +416,35 @@ describe('release-please.yml publish concurrency: negative', () => {
 	it('refuses a workflow without a publish step', () => {
 		assert.deepEqual(publishConcurrencyFindings(nonPublishWorkflow), ['no publish step']);
 	});
+
+	it('refuses a publish job that does not wait for identify and build', () => {
+		const block = concurrencyBlock(`group: ${PACKAGE_GROUP}`, 'cancel-in-progress: false');
+		assert.deepEqual(publishConcurrencyFindings(publishJob(block, { includeBuilder: false })), [
+			`no job calls ${BUILDER_WORKFLOW}`,
+		]);
+		assert.deepEqual(publishConcurrencyFindings(publishJob(block, { needs: '' })), [
+			'job release-please has no needs',
+		]);
+		assert.deepEqual(
+			publishConcurrencyFindings(publishJob(block, { needs: '    needs: identify' })),
+			['job release-please does not wait for build'],
+		);
+		assert.deepEqual(publishConcurrencyFindings(publishJob(block, { needs: '    needs: build' })), [
+			'job release-please does not wait for identify',
+		]);
+		assert.deepEqual(
+			publishConcurrencyFindings(publishJob(block, { needs: '    needs: ${{ github.job }}' })),
+			['needs form not read (${{ github.job }})'],
+		);
+	});
 });
 
 describe('release-please.yml publish concurrency: boundary', () => {
+	it('accepts a block-sequence needs list naming identify and build', () => {
+		const block = concurrencyBlock(`group: ${PACKAGE_GROUP}`, 'cancel-in-progress: false');
+		const needs = '    needs:\n      - identify\n      - build';
+		assert.deepEqual(publishConcurrencyFindings(publishJob(block, { needs })), []);
+	});
 	it('accepts a concurrency block when cancel-in-progress is absent', () => {
 		const block = concurrencyBlock(`group: ${PACKAGE_GROUP}`);
 		assert.deepEqual(publishConcurrencyFindings(publishJob(block)), []);

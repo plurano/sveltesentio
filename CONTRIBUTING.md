@@ -203,11 +203,16 @@ from the `main` branch. Your Conventional Commits drive the version bump:
 Per-package SemVer. Pre-1.0 breaking changes are allowed but still go through
 the same migration-footer discipline.
 
-Every release ships a SLSA Build Level 2 provenance attestation and comes from
-a `pnpm audit`-clean dependency tree. Level 3 provenance, cosign signing, npm
-provenance and an SBOM attached to the release are open
-([#280](https://github.com/plurano/sveltesentio/issues/280)); see
-[SECURITY.md](SECURITY.md) for the measured state.
+Releases built after [`.github/workflows/release-build.yml`](.github/workflows/release-build.yml)
+lands come from a `pnpm audit`-clean dependency tree and run their build,
+tarball pack, CycloneDX SBOM (`sbom.cdx.json`), keyless `cosign sign-blob`
+signature (`checksums.txt.sigstore.json`), and SLSA Build Level 3 provenance
+attestation inside that isolated reusable builder before
+[`.github/workflows/release-please.yml`](.github/workflows/release-please.yml)
+verifies those proofs, publishes that tarball with npm provenance, and attaches
+the assets to the GitHub Release. Older releases cut before this change remain
+at SLSA Build Level 2 without attached SBOMs or cosign bundles; see
+[SECURITY.md](SECURITY.md) for verification commands.
 
 ## Getting help
 
