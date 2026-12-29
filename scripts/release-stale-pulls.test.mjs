@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 
 import {
+	MAX_OUTPUT_BYTES,
 	MAX_PAGES,
 	PER_PAGE,
 	TIMEOUT_MS,
@@ -418,6 +419,23 @@ describe('closeStaleReleasePulls', () => {
 		);
 	});
 
+	for (const [when, reads] of [
+		['after listing', ['0.6.3', '0.6.3']],
+		['between the pull reads', ['0.6.2', '0.6.3']],
+	]) {
+		it(`title changed ${when}: leaves the pull untouched although the old tag exists`, () => {
+			const pulls = reads.map((version) =>
+				makePull({ title: `chore(main): release i18n ${version}` }),
+			);
+			const { closed, calls } = runWith({ fake: { pulls: { 612: pulls } } });
+			assert.deepEqual(closed, []);
+			assert.equal(
+				calls.some((args) => args.length > 2),
+				false,
+			);
+		});
+	}
+
 	it('head moved after close: does not delete the branch if its ref moved to another sha', () => {
 		const { closed, lines, calls } = runWith({
 			fake: { branches: { [I18N_BRANCH]: SHA_B } },
@@ -544,6 +562,22 @@ describe('closeStaleReleasePulls', () => {
 		}
 	});
 
+	it('runGh: reads a page larger than the 1 MiB default of Node.js', needsShell, () => {
+		const bin = mkdtempSync(join(tmpdir(), 'release-stale-large-'));
+		const previousPath = process.env.PATH;
+		const size = 3 * 1024 * 1024;
+		try {
+			writeFileSync(join(bin, 'gh'), `#!/bin/sh\nhead -c ${size} /dev/zero\n`, 'utf8');
+			chmodSync(join(bin, 'gh'), 0o755);
+			process.env.PATH = `${bin}${delimiter}${previousPath}`;
+			assert.equal(runGh(['api', `repos/${REPO}/pulls`]).length, size);
+			assert.equal(MAX_OUTPUT_BYTES > size, true);
+		} finally {
+			process.env.PATH = previousPath;
+			rmSync(bin, { recursive: true, force: true });
+		}
+	});
+
 	it('runGh: enforces a per-call timeout and exports positive bounds', needsShell, () => {
 		assert.equal(TIMEOUT_MS > 0 && PER_PAGE > 0 && MAX_PAGES > 0, true);
 		const bin = mkdtempSync(join(tmpdir(), 'release-stale-timeout-'));
@@ -572,10 +606,12 @@ function onlyStep(steps, matches) {
 /** Whether a step runs this action. */
 const runsAction = (action) => (step) => String(step.uses ?? '').startsWith(`${action}@`);
 
-/** Whether each step also runs after a failed one and none hides its own failure. */
+/** Whether each step runs after a failed release action, needs the token and hides no failure. */
 function runAfterFailure(steps) {
 	return steps.every(
-		(step) => step?.if === '${{ !cancelled() }}' && !Object.hasOwn(step, 'continue-on-error'),
+		(step) =>
+			step?.if === "${{ !cancelled() && steps.app-token.outcome == 'success' }}" &&
+			!Object.hasOwn(step, 'continue-on-error'),
 	);
 }
 
@@ -588,6 +624,15 @@ function stalePullsWorkflowFindings(source) {
 	const staleAt = onlyStep(job.steps, (s) => s.run === 'node scripts/release-stale-pulls.mjs');
 	const [checkout, node, stale] = [checkoutAt, nodeAt, staleAt].map((at) => job.steps[at]);
 	const rules = [
+		[
+			job.if === "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}",
+			'job runs outside pushes to main',
+		],
+		[
+			job.concurrency?.group === 'release-please' &&
+				job.concurrency['cancel-in-progress'] === false,
+			'job runs are not serialized',
+		],
 		[staleAt >= 0 && staleAt === job.steps.length - 1, 'cleanup missing or not last'],
 		[releaseAt >= 0 && checkoutAt > releaseAt, 'checkout missing or before the release action'],
 		[nodeAt > checkoutAt && nodeAt < staleAt, 'Node.js is not set up between them'],
@@ -613,8 +658,8 @@ describe('release-please.yml stale release pulls step', () => {
 	/** Break the release-please job of the workflow and return the changed source. */
 	function plant(change) {
 		const doc = parse(source);
-		const { steps } = doc.jobs['release-please'];
-		change(steps, (action) => steps.find(runsAction(action)));
+		const job = doc.jobs['release-please'];
+		change(job.steps, (action) => job.steps.find(runsAction(action)), job);
 		return stringify(doc);
 	}
 
@@ -625,6 +670,14 @@ describe('release-please.yml stale release pulls step', () => {
 	});
 
 	const planted = [
+		['job runs outside pushes to main', (_steps, _find, job) => delete job.if],
+		['job runs are not serialized', (_steps, _find, job) => delete job.concurrency],
+		[
+			'job runs are not serialized',
+			(_steps, _find, job) => {
+				job.concurrency['cancel-in-progress'] = true;
+			},
+		],
 		['cleanup missing or not last', (steps) => steps.pop()],
 		['cleanup missing or not last', (steps) => steps.push({ run: 'echo after' })],
 		[

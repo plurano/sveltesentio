@@ -10,6 +10,9 @@ import { pathToFileURL } from 'node:url';
 export const TIMEOUT_MS = 30_000;
 export const PER_PAGE = 100;
 export const MAX_PAGES = 10;
+// A page of 100 pull requests is about 2 MB and grows with the bodies; the
+// Node.js default of 1 MiB would fail the job on a busy repository.
+export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 const BOT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\[bot\])?$/u;
@@ -22,6 +25,7 @@ export function runGh(args, timeout = TIMEOUT_MS) {
 		encoding: 'utf8',
 		stdio: ['ignore', 'pipe', 'pipe'],
 		timeout,
+		maxBuffer: MAX_OUTPUT_BYTES,
 	});
 }
 
@@ -193,18 +197,23 @@ function closeConfirmedPull(gh, repo, { number, branch, headSha, comment }) {
 	return true;
 }
 
+/** Whether two reads name the same commit, branch and release tag. */
+function isSameTarget(a, b) {
+	return a.headSha === b.headSha && a.branch === b.branch && a.tag === b.tag;
+}
+
 function processCandidatePull(gh, item, context) {
 	const listed = matchReleasePull(item, context);
 	if (listed === null) return null;
 	const first = readPull(gh, context.repo, listed.number);
-	if (first.head?.sha !== listed.headSha) return null;
 	const tagExists = readRefSha(gh, context.repo, `tags/${listed.tag}`) !== null;
 	const decision = decideStalePull(first, { ...context, tagExists });
-	if (decision === null) return null;
+	// The tag was looked up for the listed title, so a renamed pull stays open.
+	if (decision === null || !isSameTarget(decision, listed)) return null;
 	// Re-read immediately before mutating so a concurrent push leaves the PR open.
 	const second = readPull(gh, context.repo, decision.number);
 	const confirmed = decideStalePull(second, { ...context, tagExists });
-	if (confirmed === null || confirmed.headSha !== decision.headSha) return null;
+	if (confirmed === null || !isSameTarget(confirmed, decision)) return null;
 	const branchDeleted = closeConfirmedPull(gh, context.repo, confirmed);
 	return { ...confirmed, branchDeleted };
 }
