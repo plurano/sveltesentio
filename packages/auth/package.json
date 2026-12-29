@@ -131,7 +131,7 @@
 	},
 	"sideEffects": false,
 	"type": "module",
-	"version": "0.10.2",
+	"version": "0.10.3",
 	"dependencies": {
 		"oauth4webapi": "3.8.9"
 	}
