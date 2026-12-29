@@ -2,11 +2,10 @@
 
 ## [0.1.2](https://github.com/plurano/sveltesentio/compare/versions-v0.1.1...versions-v0.1.2) (2026-12-29)
 
-
 ### Bug Fixes
 
-* **deps:** update dependency @tanstack/svelte-query to v6.4.13 ([#813](https://github.com/plurano/sveltesentio/issues/813)) ([d39f12c](https://github.com/plurano/sveltesentio/commit/d39f12ca7ef16eb55fe2f922b469dee1679d9253))
-* link the documentation from every published npm package ([#835](https://github.com/plurano/sveltesentio/issues/835)) ([c9c38b1](https://github.com/plurano/sveltesentio/commit/c9c38b1fe3db8c46768818de82396aff413f8a72))
+- **deps:** update dependency @tanstack/svelte-query to v6.4.13 ([#813](https://github.com/plurano/sveltesentio/issues/813)) ([d39f12c](https://github.com/plurano/sveltesentio/commit/d39f12ca7ef16eb55fe2f922b469dee1679d9253))
+- link the documentation from every published npm package ([#835](https://github.com/plurano/sveltesentio/issues/835)) ([c9c38b1](https://github.com/plurano/sveltesentio/commit/c9c38b1fe3db8c46768818de82396aff413f8a72))
 
 ## [0.1.1](https://github.com/plurano/sveltesentio/compare/versions-v0.1.0...versions-v0.1.1) (2026-12-28)
 
