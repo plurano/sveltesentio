@@ -226,6 +226,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_NAME: ${{ steps.check.outputs.name }}
         run: |
+          set -o pipefail
           shopt -s nullglob
           tarballs=(dist/*.tgz)
           if [ "${#tarballs[@]}" -ne 1 ]; then
@@ -241,18 +242,24 @@ jobs:
             exit 1
           fi
           (cd dist && sha256sum --check --strict checksums.txt)
-          gh attestation verify "$tarball" \
-            --repo "$GITHUB_REPOSITORY" \
-            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-build.yml" \
-            --source-ref "$GITHUB_REF"
+          # A tag can be moved, so both checks also name the commit of this run.
+          for subject in "$tarball" dist/sbom.cdx.json; do
+            gh attestation verify "$subject" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-build.yml" \
+              --source-ref "$GITHUB_REF" \
+              --source-digest "$GITHUB_SHA"
+          done
           cosign verify-blob \
             --bundle dist/checksums.txt.sigstore.json \
             --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/release-build.yml@$GITHUB_REF" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-sha "$GITHUB_SHA" \
             dist/checksums.txt
-          pkg_name="$(tar -xzOf "$tarball" package/package.json | jq -r '.name')"
-          if [ "$pkg_name" != "$EXPECTED_NAME" ]; then
-            echo "::error::Tarball names $pkg_name, expected $EXPECTED_NAME"
+          expected="$EXPECTED_NAME@${GITHUB_REF_NAME##*-v}"
+          packed="$(tar -xzOf "$tarball" package/package.json | jq -r '"\(.name)@\(.version)"')"
+          if [ "$packed" != "$expected" ]; then
+            echo "::error::The tarball holds $packed, expected $expected"
             exit 1
           fi
           printf 'tarball=%s\n' "$tarball" >>"$GITHUB_OUTPUT"
@@ -284,6 +291,10 @@ jobs:
   attach:
     needs: [identify, publish]
     if: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}
+    # Two runs of one package must not mix their files: each SBOM and signature is its own.
+    concurrency:
+      group: release-attach-${{ needs.identify.outputs.name }}
+      cancel-in-progress: false
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:

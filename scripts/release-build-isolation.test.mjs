@@ -58,6 +58,12 @@ const usesCache = (step) =>
 const fetchesFiles = (step) =>
 	uses('actions/download-artifact')(step) || runs(/\bgh (run|release) download\b/)(step);
 
+/** The signed identity is the tag alone, so a caller must not choose another package for it. */
+const TAG_CHECKS = [
+	'if [ "$GITHUB_REF_TYPE" != "tag" ] || [ "$PACKAGE_PATH" != "packages/${GITHUB_REF_NAME%-v*}" ]; then',
+	'if [ "$configured" != "$NAME" ] || [ "$packed" != "$NAME@${GITHUB_REF_NAME##*-v}" ]; then',
+];
+
 function builderRules(source) {
 	const workflow = parse(source);
 	const jobs = Object.values(workflow.jobs);
@@ -87,23 +93,31 @@ function builderRules(source) {
 			'the builder checks out another ref than the tag',
 		],
 		[!steps.some(runs(/\$\{\{/)), 'expression inside a build script'],
+		[
+			TAG_CHECKS.every((line) => steps.flatMap(commands).includes(line)),
+			'the builder signs a package its tag does not name',
+		],
 	];
 }
 
 const CHECKSUMS = '(cd dist && sha256sum --check --strict checksums.txt)';
+const SUBJECTS = 'for subject in "$tarball" dist/sbom.cdx.json; do';
 const PROVENANCE = [
-	'gh attestation verify "$tarball"',
+	'gh attestation verify "$subject"',
 	'--repo "$GITHUB_REPOSITORY"',
 	'--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-build.yml"',
 	'--source-ref "$GITHUB_REF"',
+	'--source-digest "$GITHUB_SHA"',
 ].join(' ');
 const SIGNATURE = [
 	'cosign verify-blob',
 	'--bundle dist/checksums.txt.sigstore.json',
 	'--certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/release-build.yml@$GITHUB_REF"',
 	'--certificate-oidc-issuer https://token.actions.githubusercontent.com',
+	'--certificate-github-workflow-sha "$GITHUB_SHA"',
 	'dist/checksums.txt',
 ].join(' ');
+const PACKED = 'if [ "$packed" != "$expected" ]; then';
 const PUBLISH_COMMANDS = [
 	'state="$(node scripts/release-tarball-check.mjs "$TARBALL")"',
 	'if [ "$state" = "absent" ]; then',
@@ -138,7 +152,12 @@ function publishRules({ steps, ...job }) {
 		[!steps.some(buildsFiles), 'publish builds or restores files itself'],
 		[binding(verify) && inOrder(steps, order), 'publish does not verify what it downloads'],
 		[verified.includes(CHECKSUMS), 'publish does not check the checksums'],
-		[verified.includes(PROVENANCE), 'publish does not check the provenance'],
+		[
+			verified[verified.indexOf(SUBJECTS) + 1] === PROVENANCE,
+			'publish does not check the provenance',
+		],
+		[verified[0] === 'set -o pipefail', 'publish ignores a failed command inside a pipe'],
+		[verified.includes(PACKED), 'publish does not check the packed name and version'],
 		[verified.includes(SIGNATURE), 'publish does not check the signature'],
 		[
 			binding(publish) &&
@@ -162,6 +181,13 @@ function attachRules({ steps, ...job }) {
 			'attach does not wait for publish',
 		],
 		[same(job.permissions, { contents: 'write' }), 'attach has other permissions'],
+		[
+			same(job.concurrency, {
+				group: 'release-attach-${{ needs.identify.outputs.name }}',
+				'cancel-in-progress': false,
+			}),
+			'two runs can attach files of one package at once',
+		],
 		[
 			steps.length === 2 &&
 				steps.every(binding) &&
@@ -255,6 +281,8 @@ const BUILDER_DEFECTS = [
 		'persist-credentials: false\n          ref: main',
 	],
 	['expression inside a build script', 'rm -rf dist\n', 'rm -rf "${{ inputs.name }}"\n'],
+	['the builder signs a package its tag does not name', '"$GITHUB_REF_TYPE" != "tag"', 'false'],
+	['the builder signs a package its tag does not name', '"$configured" != "$NAME"', 'false'],
 ];
 
 const CALLER_DEFECTS = [
@@ -282,6 +310,16 @@ const CALLER_DEFECTS = [
 	],
 	['publish does not check the checksums', '--check --strict', '--check'],
 	['publish does not check the provenance', '--source-ref "$GITHUB_REF"', '--source-ref main'],
+	['publish does not check the provenance', '--source-digest "$GITHUB_SHA"', '--source-digest x'],
+	['publish does not check the provenance', 'in "$tarball" dist/sbom.cdx.json;', 'in "$tarball";'],
+	['publish ignores a failed command inside a pipe', /set -o pipefail\n/, ':\n'],
+	['publish does not check the packed name and version', '"$packed" != "$expected"', 'false'],
+	['two runs can attach files of one package at once', 'group: release-attach-', 'group: attach-'],
+	[
+		'publish does not check the signature',
+		'--certificate-github-workflow-sha "$GITHUB_SHA"',
+		'--certificate-github-workflow-sha x',
+	],
 	[
 		'publish does not check the signature',
 		'--certificate-identity ',

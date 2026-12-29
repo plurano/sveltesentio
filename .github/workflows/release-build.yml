@@ -47,8 +47,15 @@ jobs:
         run: |
           rm -rf dist
           mkdir -p dist
-          if [ "$(jq -r '.name' "$PACKAGE_PATH/package.json")" != "$NAME" ]; then
-            echo "::error::$PACKAGE_PATH/package.json does not name $NAME"
+          # The signature names only the tag, so the inputs must be the package of that tag.
+          if [ "$GITHUB_REF_TYPE" != "tag" ] || [ "$PACKAGE_PATH" != "packages/${GITHUB_REF_NAME%-v*}" ]; then
+            echo "::error::$GITHUB_REF is not a release tag of $PACKAGE_PATH"
+            exit 1
+          fi
+          configured="$(jq -r --arg path "$PACKAGE_PATH" '.packages[$path]["package-name"]' release-please-config.json)"
+          packed="$(jq -r '"\(.name)@\(.version)"' "$PACKAGE_PATH/package.json")"
+          if [ "$configured" != "$NAME" ] || [ "$packed" != "$NAME@${GITHUB_REF_NAME##*-v}" ]; then
+            echo "::error::$PACKAGE_PATH holds $packed, not $NAME at the version of $GITHUB_REF_NAME"
             exit 1
           fi
           pnpm --dir "$PACKAGE_PATH" pack --pack-destination "$GITHUB_WORKSPACE/dist"
