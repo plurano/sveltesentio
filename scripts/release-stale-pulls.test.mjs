@@ -37,6 +37,8 @@ const BOT = 'plurano-release[bot]';
 const I18N_BRANCH = 'release-please--branches--main--components--i18n';
 const SHA_A = '1111111111111111111111111111111111111111';
 const SHA_B = '2222222222222222222222222222222222222222';
+const ZERO_SHA = '0'.repeat(40);
+const REPO_ID = 'R_test';
 const TAG_SHA = '3333333333333333333333333333333333333333';
 const needsShell = { skip: process.platform === 'win32' && 'the stubs are shell scripts' };
 
@@ -46,7 +48,7 @@ function makePull(overrides = {}) {
 		state: 'open',
 		title: 'chore(main): release i18n 0.6.2',
 		user: { login: BOT },
-		base: { ref: 'main', repo: { full_name: REPO } },
+		base: { ref: 'main', repo: { full_name: REPO, node_id: REPO_ID } },
 		head: {
 			ref: I18N_BRANCH,
 			sha: SHA_A,
@@ -96,6 +98,32 @@ function refResponse(endpoint, refs) {
 	return JSON.stringify({ ref: `refs/${kind}/${name}`, object: { sha, type } });
 }
 
+/** Reads one `-f name=value` field of a `gh api` call. */
+function fieldOf(args, name) {
+	const prefix = `${name}=`;
+	return args.find((arg) => arg.startsWith(prefix))?.slice(prefix.length);
+}
+
+const isDelete = (args) => args[1] === 'graphql';
+const isMutation = (args) => args.length > 2;
+
+/** Deletes a branch as GitHub does: only from the expected commit, else a generic error. */
+function deleteRef(args, branches) {
+	const name = fieldOf(args, 'name').replace('refs/heads/', '');
+	assert.equal(fieldOf(args, 'repo'), REPO_ID);
+	assert.equal(fieldOf(args, 'after'), ZERO_SHA);
+	if (branches[name] !== fieldOf(args, 'before')) {
+		const detail = 'Something went wrong while executing your query';
+		throw Object.assign(new Error('Command failed: gh api graphql'), {
+			status: 1,
+			stdout: JSON.stringify({ errors: [{ message: detail }] }),
+			stderr: `gh: ${detail}\n`,
+		});
+	}
+	delete branches[name];
+	return JSON.stringify({ data: { updateRefs: { clientMutationId: null } } });
+}
+
 /** Builds an in-memory GitHub API fake for `gh api` calls and records every call. */
 function fakeGh({
 	pages = [[listShape(makePull())]],
@@ -111,6 +139,8 @@ function fakeGh({
 		calls.push(args);
 		if (failOn && failOn(args, calls.length)) throw httpServerError();
 
+		if (isDelete(args)) return deleteRef(args, branches);
+
 		const endpoint = args.find((arg) => arg.startsWith(`repos/${REPO}/`));
 		if (endpoint === undefined) throw new Error(`Unexpected gh call: ${joined}`);
 
@@ -125,9 +155,6 @@ function fakeGh({
 
 		if (args.includes('PATCH')) {
 			return JSON.stringify({ state: 'closed' });
-		}
-		if (args.includes('DELETE')) {
-			return '';
 		}
 		if (endpoint.endsWith('/comments')) {
 			return JSON.stringify({ id: 1 });
@@ -282,26 +309,32 @@ describe('closeStaleReleasePulls', () => {
 		const { closed, lines, calls } = runWith();
 		assert.equal(closed.length, 1);
 		assert.equal(closed[0].tag, 'i18n-v0.6.2');
-		assert.equal(closed[0].branchDeleted, true);
 		assert.deepEqual(lines, [
 			`Closed stale empty release pull #612 (i18n-v0.6.2) and deleted ${I18N_BRANCH}.`,
 		]);
+		const deletion = calls[4];
+		assert.equal(isDelete(deletion), true);
+		assert.match(
+			fieldOf(deletion, 'query'),
+			/updateRefs\(.*beforeOid: \$before, afterOid: \$after/u,
+		);
+		assert.equal(fieldOf(deletion, 'name'), `refs/heads/${I18N_BRANCH}`);
+		assert.equal(fieldOf(deletion, 'before'), SHA_A);
 		assert.deepEqual(calls, [
 			['api', `repos/${REPO}/pulls?state=open&base=main&per_page=100&page=1`],
 			['api', `repos/${REPO}/pulls/612`],
 			['api', `repos/${REPO}/git/ref/tags/i18n-v0.6.2`],
 			['api', `repos/${REPO}/pulls/612`],
+			deletion,
+			['api', '--method', 'PATCH', `repos/${REPO}/pulls/612`, '-f', 'state=closed'],
 			[
 				'api',
 				`repos/${REPO}/issues/612/comments`,
 				'-f',
 				'body=Closing empty release pull request: tag `i18n-v0.6.2` already exists.',
 			],
-			['api', '--method', 'PATCH', `repos/${REPO}/pulls/612`, '-f', 'state=closed'],
-			['api', `repos/${REPO}/git/ref/heads/${I18N_BRANCH}`],
-			['api', '--method', 'DELETE', `repos/${REPO}/git/refs/heads/${I18N_BRANCH}`],
 		]);
-		const commentArg = calls[4][3];
+		const commentArg = calls[6][3];
 		assert.equal(commentArg.includes('\n'), false);
 		assert.match(commentArg, /i18n-v0\.6\.2/u);
 	});
@@ -370,10 +403,7 @@ describe('closeStaleReleasePulls', () => {
 		});
 		assert.deepEqual(closed, []);
 		assert.deepEqual(lines, ['No stale empty release pull requests found.']);
-		assert.equal(
-			calls.some((args) => args.includes('PATCH') || args.includes('DELETE')),
-			false,
-		);
+		assert.equal(calls.some(isMutation), false);
 	});
 
 	it('negative: leaves a pull untouched when single-pull changed_files is non-zero', () => {
@@ -383,10 +413,7 @@ describe('closeStaleReleasePulls', () => {
 		});
 		assert.deepEqual(closed, []);
 		assert.deepEqual(lines, ['No stale empty release pull requests found.']);
-		assert.equal(
-			calls.some((args) => args.includes('PATCH') || args.includes('DELETE')),
-			false,
-		);
+		assert.equal(calls.some(isMutation), false);
 	});
 
 	it('head moved: leaves the pull untouched when head sha changes between the pull reads', () => {
@@ -396,15 +423,7 @@ describe('closeStaleReleasePulls', () => {
 		});
 		assert.deepEqual(closed, []);
 		assert.deepEqual(lines, ['No stale empty release pull requests found.']);
-		assert.equal(
-			calls.some(
-				(args) =>
-					args.some((arg) => arg.endsWith('/comments')) ||
-					args.includes('PATCH') ||
-					args.includes('DELETE'),
-			),
-			false,
-		);
+		assert.equal(calls.some(isMutation), false);
 	});
 
 	it('head moved: leaves the pull untouched when head sha moved after listing', () => {
@@ -413,10 +432,7 @@ describe('closeStaleReleasePulls', () => {
 			fake: { pulls: { 612: [moved, moved] } },
 		});
 		assert.deepEqual(closed, []);
-		assert.equal(
-			calls.some((args) => args.includes('PATCH') || args.includes('DELETE')),
-			false,
-		);
+		assert.equal(calls.some(isMutation), false);
 	});
 
 	for (const [when, reads] of [
@@ -429,23 +445,43 @@ describe('closeStaleReleasePulls', () => {
 			);
 			const { closed, calls } = runWith({ fake: { pulls: { 612: pulls } } });
 			assert.deepEqual(closed, []);
-			assert.equal(
-				calls.some((args) => args.length > 2),
-				false,
-			);
+			assert.equal(calls.some(isMutation), false);
 		});
 	}
 
-	it('head moved after close: does not delete the branch if its ref moved to another sha', () => {
-		const { closed, lines, calls } = runWith({
-			fake: { branches: { [I18N_BRANCH]: SHA_B } },
+	for (const [state, branches] of [
+		['moved to a new commit', { [I18N_BRANCH]: SHA_B }],
+		['is already gone', {}],
+	]) {
+		it(`branch ${state} before the deletion: neither closes nor comments`, () => {
+			const { closed, lines, calls } = runWith({ fake: { branches: { ...branches } } });
+			assert.deepEqual(closed, []);
+			assert.deepEqual(lines, ['No stale empty release pull requests found.']);
+			assert.deepEqual(calls.filter(isMutation).map(isDelete), [true]);
 		});
-		assert.equal(closed.length, 1);
-		assert.equal(closed[0].branchDeleted, false);
-		assert.equal(lines.length, 1);
-		assert.equal(
-			calls.some((args) => args.includes('DELETE')),
-			false,
+	}
+
+	it('deletion refused with an unmoved branch: fails and neither closes nor comments', () => {
+		const fake = fakeGh({ failOn: isDelete });
+		assert.throws(
+			() =>
+				closeStaleReleasePulls({
+					repo: REPO,
+					releaseBot: BOT,
+					config: releaseConfig,
+					gh: fake.gh,
+					log: () => {},
+				}),
+			/HTTP 500/u,
+		);
+		assert.deepEqual(fake.calls.filter(isMutation).map(isDelete), [true]);
+	});
+
+	it('missing repository id: fails before any change', () => {
+		const pull = makePull({ base: { ref: 'main' } });
+		assert.throws(
+			() => runWith({ fake: { pulls: { 612: [pull, pull] } } }),
+			/Missing base repository id of pull request #612/u,
 		);
 	});
 
@@ -479,10 +515,7 @@ describe('closeStaleReleasePulls', () => {
 			fake.calls.some((args) => args.some((arg) => arg.includes('/613'))),
 			false,
 		);
-		assert.equal(
-			fake.calls.some((args) => args.includes('PATCH') || args.includes('DELETE')),
-			false,
-		);
+		assert.equal(fake.calls.some(isMutation), false);
 	});
 
 	it('page bound: fails when open pull requests reach maxPages and closes nothing', () => {
@@ -504,10 +537,7 @@ describe('closeStaleReleasePulls', () => {
 				}),
 			/reached the 2-page bound/u,
 		);
-		assert.equal(
-			fake.calls.some((args) => args.includes('PATCH') || args.includes('DELETE')),
-			false,
-		);
+		assert.equal(fake.calls.some(isMutation), false);
 	});
 
 	it('page bound: succeeds across pages when the final page has fewer than perPage pulls', () => {

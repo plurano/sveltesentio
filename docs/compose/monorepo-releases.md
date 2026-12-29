@@ -33,8 +33,9 @@ repository differs from the recipe below.
   version's pull request with zero changed files. Because runs on `main` share
   one concurrency group, the merge's own run follows it and runs
   [`scripts/release-stale-pulls.mjs`](../../scripts/release-stale-pulls.mjs) to
-  comment on, close and delete the branch of any empty release pull request
-  whose `<component>-v<x.y.z>` tag already exists.
+  close any empty release pull request whose `<component>-v<x.y.z>` tag
+  already exists. It deletes the branch only from the commit it checked, so a
+  concurrent push keeps the branch and its pull request.
 - Merge `core` first when a package uses something new from it. A published
   package pins the exact `core` version of its release commit.
 - The release job starts one run per release tag. A read-only job verifies

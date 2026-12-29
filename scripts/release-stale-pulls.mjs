@@ -14,6 +14,12 @@ export const MAX_PAGES = 10;
 // Node.js default of 1 MiB would fail the job on a busy repository.
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
+const ZERO_SHA = '0'.repeat(40);
+const DELETE_REF_MUTATION =
+	'mutation($repo: ID!, $name: GitRefname!, $before: GitObjectID!, $after: GitObjectID!) { ' +
+	'updateRefs(input: { repositoryId: $repo, refUpdates: ' +
+	'[{ name: $name, beforeOid: $before, afterOid: $after }] }) { clientMutationId } }';
+
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 const BOT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\[bot\])?$/u;
 const HEAD_REF_PATTERN = /^release-please--branches--main--components--([a-z0-9-]+)$/u;
@@ -168,6 +174,15 @@ function readPull(gh, repo, number) {
 	return pull;
 }
 
+/** GraphQL id of the repository a pull request targets. */
+function repositoryIdOf(pull) {
+	const id = pull.base.repo?.node_id;
+	if (typeof id !== 'string' || id === '') {
+		throw new Error(`Missing base repository id of pull request #${pull.number}`);
+	}
+	return id;
+}
+
 function assertPositiveInt(value, name) {
 	if (!Number.isSafeInteger(value) || value <= 0) {
 		throw new Error(`Invalid ${name}: ${String(value)}`);
@@ -188,12 +203,44 @@ function listOpenPulls(gh, repo, { maxPages, perPage }) {
 	throw new Error(`Open pull requests of ${repo} reached the ${maxPages}-page bound`);
 }
 
-function closeConfirmedPull(gh, repo, { number, branch, headSha, comment }) {
-	gh(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${comment}`]);
+/** GraphQL arguments that delete a branch only while it still points at `headSha`. */
+function deleteBranchArgs(repositoryId, branch, headSha) {
+	const fields = {
+		query: DELETE_REF_MUTATION,
+		repo: repositoryId,
+		name: `refs/heads/${branch}`,
+		before: headSha,
+		after: ZERO_SHA,
+	};
+	const flags = Object.entries(fields).flatMap(([name, value]) => ['-f', `${name}=${value}`]);
+	return ['api', 'graphql', ...flags];
+}
+
+/**
+ * Deletes the branch if it still points at the confirmed commit. GitHub checks
+ * the commit and deletes in one step, so a concurrent push is never lost. Its
+ * error does not name the reason; the branch is read again to tell a moved or
+ * absent branch (false) from a failed request (rethrown).
+ */
+function deleteUnmovedBranch(gh, repo, { branch, headSha, repositoryId }) {
+	try {
+		gh(deleteBranchArgs(repositoryId, branch, headSha));
+		return true;
+	} catch (error) {
+		if (readRefSha(gh, repo, `heads/${branch}`) === headSha) throw error;
+		return false;
+	}
+}
+
+/**
+ * Deletes the branch first: that closes the pull request, and a push that wins
+ * the race leaves both untouched. The explicit close covers a delayed one.
+ */
+function closeConfirmedPull(gh, repo, target) {
+	if (!deleteUnmovedBranch(gh, repo, target)) return false;
+	const { number, comment } = target;
 	gh(['api', '--method', 'PATCH', `repos/${repo}/pulls/${number}`, '-f', 'state=closed']);
-	const branchSha = readRefSha(gh, repo, `heads/${branch}`);
-	if (branchSha !== headSha) return false;
-	gh(['api', '--method', 'DELETE', `repos/${repo}/git/refs/heads/${branch}`]);
+	gh(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${comment}`]);
 	return true;
 }
 
@@ -214,8 +261,8 @@ function processCandidatePull(gh, item, context) {
 	const second = readPull(gh, context.repo, decision.number);
 	const confirmed = decideStalePull(second, { ...context, tagExists });
 	if (confirmed === null || !isSameTarget(confirmed, decision)) return null;
-	const branchDeleted = closeConfirmedPull(gh, context.repo, confirmed);
-	return { ...confirmed, branchDeleted };
+	const target = { ...confirmed, repositoryId: repositoryIdOf(second) };
+	return closeConfirmedPull(gh, context.repo, target) ? confirmed : null;
 }
 
 function assertContext({ repo, releaseBot, config }) {
@@ -241,10 +288,8 @@ function resolveRuntime(options) {
 	};
 }
 
-function formatClosedLine({ number, tag, branch, branchDeleted }) {
-	return branchDeleted
-		? `Closed stale empty release pull #${number} (${tag}) and deleted ${branch}.`
-		: `Closed stale empty release pull #${number} (${tag}); kept moved or absent branch ${branch}.`;
+function formatClosedLine({ number, tag, branch }) {
+	return `Closed stale empty release pull #${number} (${tag}) and deleted ${branch}.`;
 }
 
 /**
