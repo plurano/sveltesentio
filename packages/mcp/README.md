@@ -6,7 +6,7 @@ Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable S
 
 ## Status
 
-v0.2.0 — built and published. Exposes the module catalog, ADR/compose/compliance resources, the `module_lookup` / `compose_search` / `principle_lookup` tools, and resource subscriptions.
+The server exposes the module catalog, ADR/compose/compliance resources, the `module_lookup` / `compose_search` / `principle_lookup` tools, and resource subscriptions.
 
 ## What it does
 

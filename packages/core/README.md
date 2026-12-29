@@ -6,9 +6,8 @@ Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable S
 
 ## Status
 
-✅ v0.1.0 — every entry point below has shipped. The table is the single list;
-it is checked against `package.json` by the `Docs drift` CI job, so a second
-enumeration here would only drift away from it.
+The [entry points table](#entry-points) lists the available imports. The Docs drift
+check flags changes to package exports that leave this README untouched.
 
 ## Requirements
 

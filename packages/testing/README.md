@@ -1,6 +1,6 @@
 # @sveltesentio/testing
 
-> Test helpers for the sveltesentio framework. Pre-alpha (v0.1.0).
+> Test helpers for the sveltesentio framework. Pre-alpha.
 
 ## Sub-exports
 

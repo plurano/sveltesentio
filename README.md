@@ -212,6 +212,7 @@ The packages were published under MIT up to and including the releases below. Th
 ## Governance
 
 <!-- praetor:readme-governance:start -->
+<!-- prettier-ignore-start -->
 [![HISS Adopted][praetor-hiss-badge]][praetor-hiss-agents]
 [![Documentation Governance][praetor-docs-badge]][praetor-docs-runs]
 
@@ -237,4 +238,5 @@ private scratch-link policy.
 [praetor-hiss-agents]: https://github.com/plurano/sveltesentio/blob/HEAD/AGENTS.md
 [praetor-docs-badge]: https://github.com/plurano/sveltesentio/actions/workflows/praetor-docs.yml/badge.svg
 [praetor-docs-runs]: https://github.com/plurano/sveltesentio/actions/workflows/praetor-docs.yml
+<!-- prettier-ignore-end -->
 <!-- praetor:readme-governance:end -->

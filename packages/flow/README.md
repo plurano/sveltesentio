@@ -6,7 +6,7 @@ Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable S
 
 ## Status
 
-v0.4.0 — shipped: pure DAG helpers (`./dag`), elkjs auto-layout (`./layout`) + worker (`./layout-worker`), the `<FlowCanvas>` wrapper (`./canvas`), canvas model (`./canvas-model`), node palette (`./node-palette`), and node components (`./nodes`).
+The package includes pure DAG helpers (`./dag`), elkjs auto-layout (`./layout`) + worker (`./layout-worker`), the `<FlowCanvas>` wrapper (`./canvas`), canvas model (`./canvas-model`), node palette (`./node-palette`), and node components (`./nodes`).
 
 ## Installation
 
