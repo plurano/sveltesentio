@@ -2,10 +2,9 @@
 
 ## [0.4.5](https://github.com/plurano/sveltesentio/compare/testing-v0.4.4...testing-v0.4.5) (2026-12-29)
 
-
 ### Bug Fixes
 
-* link the documentation from every published npm package ([#835](https://github.com/plurano/sveltesentio/issues/835)) ([c9c38b1](https://github.com/plurano/sveltesentio/commit/c9c38b1fe3db8c46768818de82396aff413f8a72))
+- link the documentation from every published npm package ([#835](https://github.com/plurano/sveltesentio/issues/835)) ([c9c38b1](https://github.com/plurano/sveltesentio/commit/c9c38b1fe3db8c46768818de82396aff413f8a72))
 
 ## [0.4.4](https://github.com/plurano/sveltesentio/compare/testing-v0.4.3...testing-v0.4.4) (2026-12-26)
 
