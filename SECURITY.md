@@ -68,9 +68,10 @@ Not in place yet, tracked in
 
 ## Dependencies
 
-Tracked by Dependabot (security alerts + routine bumps). Auto-merge on
-green CI for minor/patch; majors require human review. `pnpm audit` must
-be clean on every merge to `main` (enforced by `make ci`).
+[Renovate](renovate.json) opens the update pull requests. GitHub's Dependabot
+alerts report known vulnerabilities. CI runs `pnpm audit --audit-level=high`
+on every pull request to `main` that changes code and on every push to
+`main`; `make verify-all` runs the same check locally.
 
 ## Compliance
 

@@ -3,10 +3,12 @@
 	import '@fontsource-variable/jetbrains-mono';
 	import '../app.css';
 	import ThemeToggle from '@sveltesentio/ui/theme-toggle/component';
+	import { browser } from '$app/environment';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { untrack, type Snippet } from 'svelte';
+	import { canonicalUrl } from '#lib/canonical.js';
 	import type { NavGroup } from '#lib/docs.js';
 	import { siteTheme } from '#lib/theme.svelte.js';
 
@@ -35,6 +37,11 @@
 	}
 
 	const isHealthyPage = $derived(page.status < 400);
+	const canonical = $derived(
+		isHealthyPage && !page.data.hasNoAddress
+			? canonicalUrl(page.url.pathname, resolve('/'))
+			: undefined,
+	);
 	const activePath = $derived(trimTrailingSlash(page.url.pathname));
 	const isHomeActive = $derived(isHealthyPage && activePath === trimTrailingSlash(resolve('/')));
 	const isStartActive = $derived(
@@ -45,7 +52,25 @@
 	function isOpenGroup(group: NavGroup): boolean {
 		return group.section === 'start' || group.docs.some((doc) => doc.slug === currentSlug);
 	}
+
+	// The lists open without a script. Svelte sets `open` again when it takes over the page, which
+	// would close a list the reader opened before that; so remember those lists here.
+	const openedEarly = untrack(() =>
+		browser
+			? data.nav.filter(
+					(group) =>
+						!isOpenGroup(group) &&
+						document.querySelector(`details[data-section="${group.section}"][open]`) !== null,
+				)
+			: [],
+	).map((group) => group.section);
 </script>
+
+<svelte:head>
+	{#if canonical}
+		<link rel="canonical" href={canonical} />
+	{/if}
+</svelte:head>
 
 <div class="layout">
 	<a class="skip-link" href="#main">Skip to content</a>
@@ -68,7 +93,11 @@
 		</button>
 		<nav id="site-nav" class={{ open: menuOpen }}>
 			{#each data.nav as group (group.section)}
-				<details class="nav-group" open={isOpenGroup(group)}>
+				<details
+					class="nav-group"
+					data-section={group.section}
+					open={isOpenGroup(group) || openedEarly.includes(group.section)}
+				>
 					<summary class="nav-label"><h2>{group.label}</h2></summary>
 					<ul>
 						{#if group.section === 'start'}

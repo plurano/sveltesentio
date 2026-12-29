@@ -79,5 +79,7 @@ export default defineConfig({
 	},
 	preview: {
 		port: 4174,
+		// A taken port must fail: on the next free one the tests would read another run's site.
+		strictPort: true,
 	},
 });
