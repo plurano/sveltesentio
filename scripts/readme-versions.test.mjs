@@ -16,6 +16,9 @@ function versionClaims(source) {
 			return line.includes('@sveltesentio/') && line.includes('|');
 		}
 		if (section === 'status') return true;
+		if (/^\s*\|/.test(line) && !['usage', 'licence', 'compatibility'].includes(section)) {
+			return /\b(?:landed|shipped|released)\s+\(?v?\d+\.\d+\.\d+\b/i.test(line);
+		}
 		// The opening summary may also mention a minimum tool version.
 		return (
 			section === '' && /(?:\bv|@sveltesentio\/[\w-]+@|\bversion\s+)\d+\.\d+\.\d+\b/i.test(line)
@@ -38,6 +41,7 @@ test('rejects hand-written releases and preserves compatibility and licence hist
 		'## Packages\n| @sveltesentio/demo | 0.1.0 |',
 		'## The packages\r\n| @sveltesentio/demo | v1.2.3-beta |',
 		'## Status\n\n✅ v0.2.0 — shipped',
+		'## The ladder\n| 3    | Custom eBPF SK_MSG sockhash | CAP_BPF + kernel ≥5.10 | Observe/handoff client LANDED (v0.2.0); kernel redirect transparent (golusoris owns map writes) |',
 		'## Status\n**LANDED (0.2.0):**',
 		'> Pre-alpha (v0.1.0).',
 		'# @sveltesentio/demo@2.3.4',
@@ -46,7 +50,7 @@ test('rejects hand-written releases and preserves compatibility and licence hist
 	}
 	assert.deepEqual(
 		versionClaims(
-			'Requires pnpm >=12.26.0\n## Status\nPublished on npm.\n## Usage\nSince v1.2.3\n## Licence\n| @sveltesentio/demo | 0.1.0 |',
+			'Requires pnpm >=12.26.0\n## Status\nPublished on npm.\n## The ladder\n| Requires v1.2.3 |\n## Compatibility\n| Released v1.2.3 |\n## Usage\n| Shipped v1.2.3 |\nSince v1.2.3\n## Licence\n| @sveltesentio/demo | 0.1.0 |',
 		),
 		[],
 	);
