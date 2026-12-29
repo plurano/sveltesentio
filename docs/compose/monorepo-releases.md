@@ -28,6 +28,13 @@ repository differs from the recipe below.
 - A package that needs proof before its release is set to `draft-pull-request`
   in its config entry. The draft state is set once, when the pull request
   opens: a commit that joins after it was marked ready needs a new proof.
+- If a release pull request merges while an earlier `release-please` run is
+  still finishing after reading the older tags, that run can reopen the same
+  version's pull request with zero changed files. Because runs on `main` share
+  one concurrency group, the merge's own run follows it and runs
+  [`scripts/release-stale-pulls.mjs`](../../scripts/release-stale-pulls.mjs) to
+  comment on, close and delete the branch of any empty release pull request
+  whose `<component>-v<x.y.z>` tag already exists.
 - Merge `core` first when a package uses something new from it. A published
   package pins the exact `core` version of its release commit.
 - The release job starts one run per release tag. A read-only job verifies
