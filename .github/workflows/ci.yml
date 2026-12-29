@@ -534,7 +534,11 @@ jobs:
         run: |
           engine="$(sh .config/lefthook/engine.sh --print-path)"
           "$engine" state init -if-absent .
+      # The engine audit reads the commit of every reusable workflow a job calls, and refuses to
+      # pass one it could not look up. The token has read access only.
       - name: Run the repository gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: make verify-all
 
   ci-gate:
