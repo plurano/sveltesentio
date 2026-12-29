@@ -77,7 +77,10 @@ release:
     # - 974ea860 changes the release workflow and scripts only. The concurrency and
     #   tag checks in scripts/release-publish-concurrency.test.mjs and
     #   scripts/release-tag-check.test.mjs cover the publish slot and mistag refusal.
-    since: 974ea860cada3d6dc9221c32e9d1d75977dd8ccf
+    # - d39f12ca @tanstack/svelte-query 6.4.13 in the shared catalog: no browser suite loads it
+    #   (#798). The type check of packages/query and apps/integration runs against it; it fixed
+    #   no bug here
+    since: d39f12ca7ef16eb55fe2f922b469dee1679d9253
     # Accepted in an `E2E-Test:` commit trailer. renovate.json writes this id into updates
     # of packages the Playwright suites load. scripts/renovate-e2e-evidence.test.mjs checks
     # those rules; whether a suite loads a listed package is for the reviewer to confirm.

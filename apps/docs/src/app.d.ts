@@ -3,7 +3,10 @@ declare global {
 	namespace App {
 		// interface Error {}
 		// interface Locals {}
-		// interface PageData {}
+		interface PageData {
+			/** Set by a page that stands for no address of its own. */
+			hasNoAddress?: boolean;
+		}
 		// interface PageState {}
 		// interface Platform {}
 	}
