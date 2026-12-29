@@ -28,13 +28,6 @@ overrides:
       - Security audit
       - Test (coverage)
       - Type check
-# Declared per-file exceptions: one rule, one file, a reason and an expiry at most 90 days
-# ahead. An expired entry fails its gate like a missing one.
-exceptions:
-  - rule: HISS-11
-    path: .github/workflows/release-please.yml
-    reason: "Category A, interval stated by the expiry (entered 2026-10-13, re-reviewed 2026-10-19, #280 still open): the release job attests provenance in the job that builds and publishes, which is SLSA Build Level 2, and no step signs with cosign; the manifest declares Level 3 and cosign (#280)"
-    expires: "2027-01-09"
 register:
   sources:
     expected: 13

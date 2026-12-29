@@ -149,6 +149,7 @@ jobs:
       contents: read
     outputs:
       name: ${{ steps.tag.outputs.name }}
+      path: ${{ steps.tag.outputs.path }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,10 +163,22 @@ jobs:
       - id: tag
         run: node scripts/release-tag-check.mjs --identify
 
-  publish:
+  build:
     needs: identify
     if: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}
-    # Hold the group through both registry checks, publish and attestation.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/release-build.yml
+    with:
+      name: ${{ needs.identify.outputs.name }}
+      path: ${{ needs.identify.outputs.path }}
+
+  publish:
+    needs: [identify, build]
+    if: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}
+    # Hold the group through both registry checks, artifact verification and publish.
     # A third run can replace the one pending for this package. Recover the
     # displaced tag as described in docs/compose/monorepo-releases.md.
     concurrency:
@@ -175,8 +188,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      id-token: write # OIDC for npm provenance + Sigstore attestation
-      attestations: write # actions/attest-build-provenance
+      id-token: write # OIDC for npm trusted publishing + provenance
+      attestations: read # gh attestation verify
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -195,53 +208,111 @@ jobs:
           EXPECTED_PACKAGE: ${{ needs.identify.outputs.name }}
         run: node scripts/release-tag-check.mjs
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.pnpm-store
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: ${{ runner.os }}-pnpm-
-
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      # (ignored-build-scripts are tolerated via pnpm-workspace.yaml
-      # `strictDepBuilds: false` — esbuild/sharp/etc. aren't needed to pack src/.)
-      - run: pnpm install --frozen-lockfile
-
-      # CycloneDX SBOM for the release (§2.5), generated before the package
-      # reaches the registry: a release without its SBOM does not publish.
-      # scripts/release-sbom.test.mjs refuses this step after publish or with
-      # continue-on-error.
-      - name: Generate SBOM (CycloneDX)
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          format: cyclonedx-json
-          output-file: sbom.cdx.json
-          artifact-name: sbom.cdx.json
+          cosign-release: v3.1.6
+
+      - name: Download release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: dist
+
+      - name: Verify release files
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_NAME: ${{ steps.check.outputs.name }}
+        run: |
+          shopt -s nullglob
+          tarballs=(dist/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "::error::Expected one tarball in dist/, found ${#tarballs[@]}"
+            exit 1
+          fi
+          tarball="${tarballs[0]}"
+          tarball_name="${tarball#dist/}"
+          expected_subjects="$(printf '%s\n' "$tarball_name" sbom.cdx.json | sort)"
+          actual_subjects="$(awk 'NF != 2 { exit 1 } { print $2 }' dist/checksums.txt | sort)"
+          if [ "$actual_subjects" != "$expected_subjects" ]; then
+            echo "::error::dist/checksums.txt does not list exactly $tarball_name and sbom.cdx.json"
+            exit 1
+          fi
+          (cd dist && sha256sum --check --strict checksums.txt)
+          gh attestation verify "$tarball" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-build.yml" \
+            --source-ref "$GITHUB_REF"
+          cosign verify-blob \
+            --bundle dist/checksums.txt.sigstore.json \
+            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/release-build.yml@$GITHUB_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            dist/checksums.txt
+          pkg_name="$(tar -xzOf "$tarball" package/package.json | jq -r '.name')"
+          if [ "$pkg_name" != "$EXPECTED_NAME" ]; then
+            echo "::error::Tarball names $pkg_name, expected $EXPECTED_NAME"
+            exit 1
+          fi
+          printf 'tarball=%s\n' "$tarball" >>"$GITHUB_OUTPUT"
 
       # Recheck npm immediately before publish in case the registry changed.
       # The first check has seen the dependencies on npm, so this one never waits.
       - name: Check the release tag again
         run: node scripts/release-tag-check.mjs --no-wait
 
-      # Packages ship files:["src"] with exports → ./src/*.ts, and the versions
-      # package ships its config.yaml, so there is no build step before publish
-      # (the tsc `build` output is never shipped).
-      # A version the registry already holds is skipped, so a repeated run can
-      # still add a missing attestation.
+      # Publishes the verified tarball only when the version is absent from npm.
+      # When npm already serves the version with the same SHA-512 integrity, a
+      # retry skips publishing so `attach` can upload the release files; if npm
+      # serves different bytes, the check fails by name.
       - name: Publish the package to npm
         env:
-          NAME: ${{ steps.check.outputs.name }}
+          TARBALL: ${{ steps.verify.outputs.tarball }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'true' # best-effort npm-native provenance badge
-        run: pnpm -r publish --filter="$NAME" --no-git-checks --access public
+        run: |
+          state="$(node scripts/release-tarball-check.mjs "$TARBALL")"
+          if [ "$state" = "absent" ]; then
+            pnpm publish "$TARBALL" --provenance --no-git-checks --access public
+            node scripts/release-tarball-check.mjs --wait "$TARBALL"
+          elif [ "$state" != "present" ]; then
+            echo "::error::Unexpected tarball check state: $state"
+            exit 1
+          fi
 
-      # SLSA provenance over the artifacts that are ACTUALLY published (src/, or
-      # config.yaml for the versions package), not the unshipped tsc dist/ the
-      # previous workflow mistakenly attested. The action fails when no path
-      # matches a file, and that is after the package reached npm.
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+  attach:
+    needs: [identify, publish]
+    if: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          subject-path: |
-            ${{ steps.check.outputs.path }}/src/**
-            ${{ steps.check.outputs.path }}/config.yaml
+          name: release-files
+          path: dist
+
+      - name: Attach release files to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          tarballs=(dist/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "::error::Expected one tarball in dist/, found ${#tarballs[@]}"
+            exit 1
+          fi
+          (cd dist && sha256sum --check --strict checksums.txt)
+          gh release upload "$TAG" \
+            "${tarballs[0]}" \
+            dist/sbom.cdx.json \
+            dist/checksums.txt \
+            dist/checksums.txt.sigstore.json \
+            --clobber \
+            --repo "$GITHUB_REPOSITORY"
+          # release-please cuts the release as a draft: it shows only with its files.
+          gh release edit "$TAG" --verify-tag --draft=false --repo "$GITHUB_REPOSITORY"

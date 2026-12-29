@@ -44,16 +44,16 @@
 
 ## Annex I Part II — Vulnerability handling requirements
 
-| #   | Requirement                                                                                                | Status | Evidence                                                                                                 |
-| --- | ---------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------- |
-| 1   | Identify + document vulnerabilities + components contained in the product, including SBOM.                 | ⚠️     | CI saves a CycloneDX SBOM as a workflow artifact. Release attachment is planned (#280).                  |
-| 2   | Address + remediate vulnerabilities without delay, including by providing security updates.                | ✅     | SECURITY.md — 48 h ack, 7 d assessment.                                                                  |
-| 3   | Apply effective + regular tests + reviews of security of the product.                                      | ✅     | `make ci` runs on every PR; the Scorecard workflow runs on main and weekly and fails below a score of 7. |
-| 4   | Once a security update has been made available, publicly disclose information about fixed vulnerabilities. | ✅     | GitHub Security Advisories + CHANGELOG entry.                                                            |
-| 5   | Put in place + enforce a coordinated vulnerability disclosure policy.                                      | ✅     | SECURITY.md.                                                                                             |
-| 6   | Facilitate the sharing of information about potential vulnerabilities.                                     | ✅     | GitHub private advisory + email intake; `security.txt` planned.                                          |
-| 7   | Provide secure distribution mechanisms for security updates.                                               | ⚠️     | npm archives have provenance. Separate release signatures are planned (#280).                            |
-| 8   | Ensure that security patches are disseminated without delay + free of charge + with advisory information.  | ✅     | npm patch releases + CHANGELOG + GitHub Release notes.                                                   |
+| #   | Requirement                                                                                                | Status | Evidence                                                                                                                                                                   |
+| --- | ---------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Identify + document vulnerabilities + components contained in the product, including SBOM.                 | ✅     | For releases built after `release-build.yml` lands, CycloneDX `sbom.cdx.json` is signed and attached to each GitHub Release; older releases predate attachment.            |
+| 2   | Address + remediate vulnerabilities without delay, including by providing security updates.                | ✅     | SECURITY.md — 48 h ack, 7 d assessment.                                                                                                                                    |
+| 3   | Apply effective + regular tests + reviews of security of the product.                                      | ✅     | `make ci` runs on every PR; the Scorecard workflow runs on main and weekly and fails below a score of 7.                                                                   |
+| 4   | Once a security update has been made available, publicly disclose information about fixed vulnerabilities. | ✅     | GitHub Security Advisories + CHANGELOG entry.                                                                                                                              |
+| 5   | Put in place + enforce a coordinated vulnerability disclosure policy.                                      | ✅     | SECURITY.md.                                                                                                                                                               |
+| 6   | Facilitate the sharing of information about potential vulnerabilities.                                     | ✅     | GitHub private advisory + email intake; `security.txt` planned.                                                                                                            |
+| 7   | Provide secure distribution mechanisms for security updates.                                               | ✅     | npm archives carry provenance; releases built after `release-build.yml` lands also attach SLSA Build Level 3 provenance and a cosign bundle (older releases stay Level 2). |
+| 8   | Ensure that security patches are disseminated without delay + free of charge + with advisory information.  | ✅     | npm patch releases + CHANGELOG + GitHub Release notes.                                                                                                                     |
 
 ## Annex II — Information + instructions to users
 
@@ -72,22 +72,33 @@
 
 ## Software Bill of Materials (SBOM)
 
-Per Art. 13(24) + Annex I Part II (1). State measured on 2026-10-11, step order changed on 2026-10-13,
-one run per package since 2026-12-25:
+Per Art. 13(24) + Annex I Part II (1). For releases built after
+[`.github/workflows/release-build.yml`](../../.github/workflows/release-build.yml)
+lands:
 
-- The publish job in `release-please.yml` runs once per released package and
-  generates one SBOM per run with
-  [`anchore/sbom-action`](https://github.com/anchore/sbom-action), in
-  [CycloneDX](https://cyclonedx.org/) JSON (`sbom.cdx.json`).
-- The step runs before `pnpm -r publish` and has no `continue-on-error`: a
-  failed SBOM run stops that package before it reaches the registry.
-  `scripts/release-sbom.test.mjs` refuses either regression.
-- The file is a workflow artifact that expires with the run. No release
-  carries an SBOM yet.
+- The isolated builder job in `release-build.yml` runs once per released
+  package tag and generates `dist/sbom.cdx.json` with
+  [`anchore/sbom-action`](https://github.com/anchore/sbom-action) in
+  [CycloneDX](https://cyclonedx.org/) JSON format (`upload-artifact: false`).
+- `release-build.yml` records the SHA-256 digests of the packed `.tgz` archive
+  and `sbom.cdx.json` in `dist/checksums.txt`, signs `dist/checksums.txt` with
+  keyless Sigstore `cosign sign-blob` (`dist/checksums.txt.sigstore.json`), and
+  attests SLSA Build Level 3 provenance over `dist/checksums.txt` with
+  `actions/attest-build-provenance` before uploading the `release-files`
+  hand-over bundle.
+- `scripts/release-sbom.test.mjs` and `scripts/release-build-isolation.test.mjs`
+  refuse a workflow where the SBOM step can be skipped, tolerates failure, runs
+  after signing or hand-over, or is bypassed by the `publish` job.
+- In [`.github/workflows/release-please.yml`](../../.github/workflows/release-please.yml),
+  `publish` verifies `checksums.txt`, the SLSA attestation, and the cosign
+  bundle before `pnpm publish` runs, and `attach` uploads the `.tgz` archive,
+  `sbom.cdx.json`, `checksums.txt`, and `checksums.txt.sigstore.json` to the
+  GitHub Release.
 
-Attaching an SBOM to every release remains open in
-[#280](https://github.com/plurano/sveltesentio/issues/280). The npm registry
-provides separate provenance records for the package archives. See the
+No release built by this updated workflow has been cut yet at the time of this
+change. Releases cut before this change remain at SLSA Build Level 2 without an
+attached SBOM or cosign bundle. The npm registry provides separate provenance
+records for the package archives; see the
 [verification instructions](../../SECURITY.md#supply-chain).
 
 ## Incident reporting
@@ -110,10 +121,6 @@ to cooperate with downstream consumers:
 - LTS policy (item 7 of Annex II) — draft before v1.0.
 - Decommission guide (item 10 of Annex II) — add to AGENTS.md under
   "Lifecycle" section.
-- SBOM on the release (Annex I Part II #1) — generated today as a workflow
-  artifact only; attach it to the release (#280).
-- Sigstore keyless signing (Annex I Part II #7) — not in place; no release
-  carries a signature (#280).
 - `security.txt` (Annex I Part II #6) — add `/.well-known/security.txt`
   template in `@sveltesentio/shell`.
 
