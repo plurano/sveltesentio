@@ -6,7 +6,7 @@ Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable S
 
 ## Status
 
-✅ v0.4.0 — `createQueryClient` (RFC 9457-aware retry on `ProblemError`),
+The package exports `createQueryClient` (RFC 9457-aware retry on `ProblemError`),
 `serverPrefetch` + `HydrationBoundary` (SSR load→dehydrate→hydrate, no refetch
 flash), `createInfiniteItems` (cursor pagination), `useOptimistic` (RFC 9457
 rollback), `createSentioQuery` / `createSentioMutation`. Client-agnostic — every

@@ -6,7 +6,7 @@ Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable S
 
 ## Status
 
-v0.4.0 — provides `./audit`, `./proxy`, and `./edge` (below) plus the `./server`
+The package provides `./audit`, `./proxy`, and `./edge` (below) plus the `./server`
 SDK seam (`createLLMProxy()` with Anthropic/Ollama adapters) and `./client` runes
 (`useLLMChat()` and the `ChatStream` component) that shipped after the first
 functional release:

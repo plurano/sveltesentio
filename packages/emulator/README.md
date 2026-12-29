@@ -4,7 +4,7 @@
 
 ## Status
 
-**v0.1.0.** Loader, CSP helper and platform→core map are landed and tested. The `<Emulator>` component is a thin browser-only wrapper (untested per repo precedent — testable logic lives in `./loader` / `./cores` / `./csp`).
+Tests cover the loader, CSP helper and platform-to-core map. The `<Emulator>` component is a thin browser-only wrapper (untested per repo precedent — testable logic lives in `./loader` / `./cores` / `./csp`).
 
 ## Why this shape
 

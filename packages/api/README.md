@@ -6,7 +6,7 @@ Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable S
 
 ## Status
 
-✅ v0.1.0 — `createClient` (openapi-fetch + `problemMiddleware`) and the
+The package includes `createClient` (openapi-fetch + `problemMiddleware`) and the
 openapi-typescript codegen recipe. Pairs with `@sveltesentio/query`.
 
 ## Install

@@ -4,7 +4,7 @@
 
 ## Status
 
-**v0.1.0** — device-class + dpad + safe-area land. Locked through [ADR-0027](../../docs/adr/0027-custom-focus-graph-10foot.md) (focus graph), [ADR-0028](../../docs/adr/0028-vite-pwa-sveltekit.md) (PWA), [ADR-0029](../../docs/adr/0029-tailwind4-safe-area-utilities.md) (safe-area).
+The package includes device classification, D-pad navigation and safe-area helpers. See [ADR-0027](../../docs/adr/0027-custom-focus-graph-10foot.md) (focus graph), [ADR-0028](../../docs/adr/0028-vite-pwa-sveltekit.md) (PWA), [ADR-0029](../../docs/adr/0029-tailwind4-safe-area-utilities.md) (safe-area).
 
 ## Sub-exports
 
