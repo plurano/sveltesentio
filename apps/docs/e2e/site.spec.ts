@@ -275,3 +275,56 @@ for (const scheme of ['light', 'dark'] as const) {
 		}
 	});
 }
+
+for (const [route, address] of [
+	['./', ''],
+	['./start', 'start'],
+	['./docs/principles', 'docs/principles'],
+] as const) {
+	test(`${route} names its published address as canonical`, async ({ page }) => {
+		await page.goto(route, { timeout: NAV_TIMEOUT_MS });
+		const link = page.locator('head link[rel="canonical"]');
+		await expect(link).toHaveCount(1);
+		await expect(link).toHaveAttribute('href', `https://plurano.github.io/sveltesentio/${address}`);
+	});
+}
+
+for (const [route, address] of [
+	['./index.html', ''],
+	['./start.html', 'start'],
+	['./docs/principles.html', 'docs/principles'],
+] as const) {
+	test(`the file ${route} keeps its published address as canonical`, async ({ page }) => {
+		// GitHub Pages serves the built files by name as well.
+		await page.goto(route, { timeout: NAV_TIMEOUT_MS });
+		await expect(page.locator('html[data-hydrated="true"]')).toHaveCount(1);
+		const link = page.locator('head link[rel="canonical"]');
+		await expect(link).toHaveAttribute('href', `https://plurano.github.io/sveltesentio/${address}`);
+	});
+}
+
+test('following a link moves the canonical address', async ({ page }) => {
+	await openOverview(page);
+	await page
+		.locator('.hero-actions')
+		.getByRole('link', { name: 'Get started' })
+		.click({ timeout: NAV_TIMEOUT_MS });
+	const link = page.locator('head link[rel="canonical"]');
+	await expect(link).toHaveAttribute('href', 'https://plurano.github.io/sveltesentio/start');
+});
+
+for (const route of ['./404', './missing', './docs/missing/page']) {
+	test(`the error page under ${route} names no canonical address`, async ({ page, request }) => {
+		// GitHub Pages answers a missing address with the built error page; the preview server does not.
+		const errorPage = await (await request.get('./404', { timeout: NAV_TIMEOUT_MS })).text();
+		await page.route(
+			(url) => url.pathname.includes('missing'),
+			(call) => call.fulfill({ status: 404, contentType: 'text/html', body: errorPage }),
+		);
+		await page.goto(route, { timeout: NAV_TIMEOUT_MS });
+		// The served page has no link; the one to catch is added when scripting takes over.
+		await expect(page.locator('html[data-hydrated="true"]')).toHaveCount(1);
+		await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
+		await expect(page.locator('head link[rel="canonical"]')).toHaveCount(0);
+	});
+}
