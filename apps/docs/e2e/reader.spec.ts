@@ -444,15 +444,18 @@ test.describe('apps/docs reader sidebar before the page script', () => {
 			await route.continue();
 		});
 		await page.setViewportSize(DESKTOP);
-		// The held scripts also hold the load event back.
-		await page.goto('./docs/principles', { waitUntil: 'commit' });
 		const group = page.locator('details', {
 			has: page.locator(`a[href$="/docs/${CODE_SLUG}"]`),
 		});
-		await group.locator('summary').click({ timeout: NAV_TIMEOUT_MS });
-		await expect(page.locator('html[data-hydrated="true"]')).toHaveCount(0);
-		await expect(group).toHaveAttribute('open');
-		letScriptsLoad();
+		try {
+			// The held scripts also hold the load event back.
+			await page.goto('./docs/principles', { waitUntil: 'commit', timeout: NAV_TIMEOUT_MS });
+			await group.locator('summary').click({ timeout: NAV_TIMEOUT_MS });
+			await expect(page.locator('html[data-hydrated="true"]')).toHaveCount(0);
+			await expect(group).toHaveAttribute('open');
+		} finally {
+			letScriptsLoad();
+		}
 		await expect(page.locator('html[data-hydrated="true"]')).toHaveCount(1);
 		await expect(group).toHaveAttribute('open');
 	});
