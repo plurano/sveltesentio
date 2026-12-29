@@ -49,7 +49,7 @@ in this repository differ from the recipe below.
   generates `dist/sbom.cdx.json`, writes `dist/checksums.txt`, signs
   `dist/checksums.txt` with keyless `cosign sign-blob`
   (`dist/checksums.txt.sigstore.json`), attests SLSA Build Level 3 provenance
-  over `dist/checksums.txt`, and uploads `release-files`.
+  over the archive and `dist/sbom.cdx.json`, and uploads `release-files`.
 - The `publish` job checks that the tag names the same package, waits up to ten
   minutes in total for workspace dependencies to appear on npm, downloads
   `release-files`, verifies `sha256sum --check --strict`, `gh attestation verify`
@@ -353,7 +353,7 @@ In this repository, [`.github/workflows/release-build.yml`](../../.github/workfl
 packs the release tarball, generates `dist/sbom.cdx.json` with
 `anchore/sbom-action`, signs `dist/checksums.txt` over both files with
 `cosign sign-blob`, and attests SLSA Build Level 3 provenance over
-`dist/checksums.txt` with `actions/attest-build-provenance` before
+the same two files with `actions/attest-build-provenance` before
 [`.github/workflows/release-please.yml`](../../.github/workflows/release-please.yml)
 verifies those proofs, publishes that tarball, and attaches the files to the
 GitHub Release (for releases built after this change; older releases remain at

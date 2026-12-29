@@ -83,8 +83,8 @@ lands:
 - `release-build.yml` records the SHA-256 digests of the packed `.tgz` archive
   and `sbom.cdx.json` in `dist/checksums.txt`, signs `dist/checksums.txt` with
   keyless Sigstore `cosign sign-blob` (`dist/checksums.txt.sigstore.json`), and
-  attests SLSA Build Level 3 provenance over `dist/checksums.txt` with
-  `actions/attest-build-provenance` before uploading the `release-files`
+  attests SLSA Build Level 3 provenance over the archive and `sbom.cdx.json`
+  with `actions/attest-build-provenance` before uploading the `release-files`
   hand-over bundle.
 - `scripts/release-sbom.test.mjs` and `scripts/release-build-isolation.test.mjs`
   refuse a workflow where the SBOM step can be skipped, tolerates failure, runs

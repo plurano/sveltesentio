@@ -72,12 +72,18 @@ const fetchesFiles = (step) =>
 
 /** The signed identity is the tag alone, so a caller must not choose another package for it. */
 const TAG_CHECKS = [
-	'configured="$(jq -r --arg path "$PACKAGE_PATH" \'.packages[$path]["package-name"]\' release-please-config.json)"',
+	'configured="$(jq -er --arg path "$PACKAGE_PATH" \'.packages[$path]["package-name"]\' release-please-config.json)"',
 	'packed="$(jq -r \'"\\(.name)@\\(.version)"\' "$PACKAGE_PATH/package.json")"',
 	'if [ "$GITHUB_REF_TYPE" != "tag" ] || [ "$PACKAGE_PATH" != "packages/${GITHUB_REF_NAME%-v*}" ]; then',
 	'if [ "$configured" != "$NAME" ] || [ "$packed" != "$NAME@${GITHUB_REF_NAME##*-v}" ]; then',
 ];
 const CALLER_CHECK = 'if [ "$GITHUB_REPOSITORY" != "plurano/sveltesentio" ]; then';
+const GUARDS = [CALLER_CHECK, ...TAG_CHECKS.filter((line) => line.startsWith('if ')), ON_MAIN];
+/** Whether the branch behind a check holds its message and then ends the step. */
+const refuses = (script, guard) => {
+	const [message, exit, end] = script.slice(script.indexOf(guard) + 1);
+	return message?.startsWith('echo "::error::') && exit === 'exit 1' && /^(fi|\})$/.test(end);
+};
 
 function builderRules(source) {
 	const workflow = parse(source);
@@ -114,6 +120,10 @@ function builderRules(source) {
 			'the builder signs a package its tag does not name',
 		],
 		[releaseCheck[0] === CALLER_CHECK, 'the builder signs for another repository'],
+		[
+			GUARDS.every((guard) => !releaseCheck.includes(guard) || refuses(releaseCheck, guard)),
+			'the builder reports a wrong release and goes on',
+		],
 	];
 }
 
@@ -349,7 +359,18 @@ const BUILDER_DEFECTS = [
 	['the builder signs a package its tag does not name', '"$GITHUB_REF_TYPE" != "tag"', 'false'],
 	['the builder signs a package its tag does not name', '"$configured" != "$NAME"', 'false'],
 	['the builder signs a package its tag does not name', /packed="\$\(jq .*\n/, 'packed="$NAME"\n'],
+	['the builder signs a package its tag does not name', 'jq -er --arg', 'jq -r --arg'],
 	['the builder signs for another repository', '"$GITHUB_REPOSITORY" != ', '"" = '],
+	...[
+		'only, not of $GITHUB_REPOSITORY"',
+		'tag of $PACKAGE_PATH"',
+		'of $GITHUB_REF_NAME"',
+		'on main"',
+	].map((message) => [
+		'the builder reports a wrong release and goes on',
+		`${message}\n            exit 1\n`,
+		`${message}\n            true\n`,
+	]),
 	['the builder steps are missing or out of order', 'git merge-base --is-ancestor HEAD', 'true'],
 	[
 		'the builder steps are missing or out of order',

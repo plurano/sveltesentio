@@ -42,8 +42,9 @@ they are there:
   `checksums.txt`.
 
 In addition, `actions/attest-build-provenance` in `release-build.yml` signs a
-GitHub SLSA Build Level 3 attestation over `checksums.txt` (covering both the
-archive and `sbom.cdx.json`), and `pnpm publish` records npm registry
+GitHub SLSA Build Level 3 attestation over the archive and `sbom.cdx.json`. It
+reads their digests from `checksums.txt`; that file itself is covered by the
+cosign signature, not by the attestation. `pnpm publish` records npm registry
 provenance for the archive (`npm view @sveltesentio/ui dist.attestations`).
 
 To verify a release built after this change, download its assets from GitHub
