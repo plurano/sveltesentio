@@ -1,6 +1,6 @@
 # @sveltesentio/collab — AGENTS.md
 
-> Yjs CRDT collaboration. Locked through [ADR-0009](../../docs/adr/0009-yjs-ywebsocket-framework-lock.md) + [ADR-0039](../../docs/adr/0039-y-websocket-createYjsStore.md).
+> Yjs CRDT collaboration. Locked through [ADR-0009](../../docs/adr/0009-yjs-y-websocket-collab.md) + [ADR-0039](../../docs/adr/0039-y-websocket-createYjsStore.md).
 
 ## Landed (v0.2.0)
 
@@ -75,7 +75,7 @@ This package does **not**:
 
 ## Related
 
-- [ADR-0009](../../docs/adr/0009-yjs-ywebsocket-framework-lock.md) — Yjs + `y-websocket` lock.
+- [ADR-0009](../../docs/adr/0009-yjs-y-websocket-collab.md) — Yjs + `y-websocket` lock.
 - [ADR-0039](../../docs/adr/0039-y-websocket-createYjsStore.md) — `createYjsStore` rune helper.
 - [docs/compose/collab.md](../../docs/compose/collab.md) — full recipes (pending).
 - [docs/compose/collab-persistence.md](../../docs/compose/collab-persistence.md) — `y-indexeddb` opt-in (pending).
