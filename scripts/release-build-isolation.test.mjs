@@ -11,7 +11,11 @@ import { parse } from 'yaml';
 
 const read = (name) =>
 	readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8');
-const load = () => ({ builder: read('release-build.yml'), caller: read('release-please.yml') });
+const load = () => ({
+	builder: read('release-build.yml'),
+	caller: read('release-please.yml'),
+	guide: readFileSync(new URL('../SECURITY.md', import.meta.url), 'utf8'),
+});
 
 const TAG_ONLY =
 	"${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}";
@@ -22,17 +26,25 @@ const uses = (action) => (step) => (step.uses ?? '').startsWith(`${action}@`);
 /** A step that can be skipped, or whose failure is ignored, proves nothing. */
 const binding = (step) =>
 	step !== undefined && step.if === undefined && step['continue-on-error'] === undefined;
-/** The commands of a step, with backslash-continued lines joined. */
-const commands = (step) =>
-	(step?.run ?? '')
+/** The commands of a script, with backslash-continued lines joined. */
+const lines = (script) =>
+	script
 		.replace(/\s*\\\n\s*/g, ' ')
 		.split('\n')
 		.map((line) => line.trim())
 		.filter((line) => line !== '');
+const commands = (step) => lines(step?.run ?? '');
+/** Whether the block stands in the script as one unbroken run of commands. */
+const holdsBlock = (script, block) =>
+	script.some((_, at) => same(script.slice(at, at + block.length), block));
+
+const isReleaseCheck = (step) => step.name === 'Check the caller, the tag and the package';
+const ON_MAIN = 'git merge-base --is-ancestor HEAD refs/remotes/origin/main || {';
 
 /** The order in which release-build.yml must work; each step exists once. */
 const BUILD_ORDER = [
 	uses('actions/checkout'),
+	(step) => isReleaseCheck(step) && commands(step).includes(ON_MAIN),
 	runs(/^pnpm install --frozen-lockfile$/),
 	runs(/^pnpm build$/),
 	runs(/^pnpm --dir "\$PACKAGE_PATH" pack --pack-destination "\$GITHUB_WORKSPACE\/dist"$/m),
@@ -60,15 +72,19 @@ const fetchesFiles = (step) =>
 
 /** The signed identity is the tag alone, so a caller must not choose another package for it. */
 const TAG_CHECKS = [
+	'configured="$(jq -r --arg path "$PACKAGE_PATH" \'.packages[$path]["package-name"]\' release-please-config.json)"',
+	'packed="$(jq -r \'"\\(.name)@\\(.version)"\' "$PACKAGE_PATH/package.json")"',
 	'if [ "$GITHUB_REF_TYPE" != "tag" ] || [ "$PACKAGE_PATH" != "packages/${GITHUB_REF_NAME%-v*}" ]; then',
 	'if [ "$configured" != "$NAME" ] || [ "$packed" != "$NAME@${GITHUB_REF_NAME##*-v}" ]; then',
 ];
+const CALLER_CHECK = 'if [ "$GITHUB_REPOSITORY" != "plurano/sveltesentio" ]; then';
 
 function builderRules(source) {
 	const workflow = parse(source);
 	const jobs = Object.values(workflow.jobs);
 	const [{ steps, ...job }] = jobs;
 	const settings = (action) => steps.find(uses(action))?.with ?? {};
+	const releaseCheck = commands(steps.find(isReleaseCheck));
 	return [
 		[same(Object.keys(workflow.on), ['workflow_call']), 'the builder has another trigger'],
 		[jobs.length === 1, 'the builder has more than one job'],
@@ -94,9 +110,10 @@ function builderRules(source) {
 		],
 		[!steps.some(runs(/\$\{\{/)), 'expression inside a build script'],
 		[
-			TAG_CHECKS.every((line) => steps.flatMap(commands).includes(line)),
+			TAG_CHECKS.every((line) => releaseCheck.includes(line)),
 			'the builder signs a package its tag does not name',
 		],
+		[releaseCheck[0] === CALLER_CHECK, 'the builder signs for another repository'],
 	];
 }
 
@@ -108,16 +125,35 @@ const PROVENANCE = [
 	'--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-build.yml"',
 	'--source-ref "$GITHUB_REF"',
 	'--source-digest "$GITHUB_SHA"',
+	'--deny-self-hosted-runners',
 ].join(' ');
 const SIGNATURE = [
 	'cosign verify-blob',
 	'--bundle dist/checksums.txt.sigstore.json',
 	'--certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/release-build.yml@$GITHUB_REF"',
 	'--certificate-oidc-issuer https://token.actions.githubusercontent.com',
+	'--certificate-github-workflow-repository "$GITHUB_REPOSITORY"',
+	'--certificate-github-workflow-ref "$GITHUB_REF"',
 	'--certificate-github-workflow-sha "$GITHUB_SHA"',
 	'dist/checksums.txt',
 ].join(' ');
-const PACKED = 'if [ "$packed" != "$expected" ]; then';
+const SUBJECT_LIST = [
+	'tarball_name="${tarball#dist/}"',
+	'expected_subjects="$(printf \'%s\\n\' "$tarball_name" sbom.cdx.json | sort)"',
+	'actual_subjects="$(awk \'NF != 2 { exit 1 } { print $2 }\' dist/checksums.txt | sort)"',
+	'if [ "$actual_subjects" != "$expected_subjects" ]; then',
+	'echo "::error::dist/checksums.txt does not list exactly $tarball_name and sbom.cdx.json"',
+	'exit 1',
+	'fi',
+];
+const PACKED = [
+	'expected="$EXPECTED_NAME@${GITHUB_REF_NAME##*-v}"',
+	'packed="$(tar -xzOf "$tarball" package/package.json | jq -r \'"\\(.name)@\\(.version)"\')"',
+	'if [ "$packed" != "$expected" ]; then',
+	'echo "::error::The tarball holds $packed, expected $expected"',
+	'exit 1',
+	'fi',
+];
 const PUBLISH_COMMANDS = [
 	'state="$(node scripts/release-tarball-check.mjs "$TARBALL")"',
 	'if [ "$state" = "absent" ]; then',
@@ -157,7 +193,8 @@ function publishRules({ steps, ...job }) {
 			'publish does not check the provenance',
 		],
 		[verified[0] === 'set -o pipefail', 'publish ignores a failed command inside a pipe'],
-		[verified.includes(PACKED), 'publish does not check the packed name and version'],
+		[holdsBlock(verified, SUBJECT_LIST), 'publish does not check which files the checksums cover'],
+		[holdsBlock(verified, PACKED), 'publish does not check the packed name and version'],
 		[verified.includes(SIGNATURE), 'publish does not check the signature'],
 		[
 			binding(publish) &&
@@ -183,10 +220,10 @@ function attachRules({ steps, ...job }) {
 		[same(job.permissions, { contents: 'write' }), 'attach has other permissions'],
 		[
 			same(job.concurrency, {
-				group: 'release-attach-${{ needs.identify.outputs.name }}',
+				group: 'release-attach-${{ github.ref }}',
 				'cancel-in-progress': false,
 			}),
-			'two runs can attach files of one package at once',
+			'attach does not have one group per tag',
 		],
 		[
 			steps.length === 2 &&
@@ -219,9 +256,37 @@ function callerRules(source) {
 	];
 }
 
-/** Every rule the two workflows break; empty when releases stay isolated. */
-function isolationFindings({ builder, caller }) {
-	return [...builderRules(builder), ...callerRules(caller)]
+const attestationCommand = (file) =>
+	[
+		`gh attestation verify ${file}`,
+		'--repo plurano/sveltesentio',
+		'--signer-workflow plurano/sveltesentio/.github/workflows/release-build.yml',
+		'--source-ref "refs/tags/$TAG"',
+		'--deny-self-hosted-runners',
+	].join(' ');
+/** What a user runs on the release files; as strict as publish, except for the commit. */
+const GUIDE_COMMANDS = [
+	'sha256sum --check --strict checksums.txt',
+	[
+		'cosign verify-blob',
+		'--bundle checksums.txt.sigstore.json',
+		'--certificate-identity "https://github.com/plurano/sveltesentio/.github/workflows/release-build.yml@refs/tags/$TAG"',
+		'--certificate-oidc-issuer "https://token.actions.githubusercontent.com"',
+		'--certificate-github-workflow-repository plurano/sveltesentio',
+		'--certificate-github-workflow-ref "refs/tags/$TAG"',
+		'checksums.txt',
+	].join(' '),
+	attestationCommand('"$TARBALL"'),
+	attestationCommand('sbom.cdx.json'),
+];
+
+const guideRules = (guide) => [
+	[holdsBlock(lines(guide), GUIDE_COMMANDS), 'SECURITY.md checks less than it promises'],
+];
+
+/** Every rule the workflows and the guide break; empty when releases stay isolated. */
+function isolationFindings({ builder, caller, guide }) {
+	return [...builderRules(builder), ...callerRules(caller), ...guideRules(guide)]
 		.filter(([holds]) => !holds)
 		.map(([, finding]) => finding);
 }
@@ -283,6 +348,14 @@ const BUILDER_DEFECTS = [
 	['expression inside a build script', 'rm -rf dist\n', 'rm -rf "${{ inputs.name }}"\n'],
 	['the builder signs a package its tag does not name', '"$GITHUB_REF_TYPE" != "tag"', 'false'],
 	['the builder signs a package its tag does not name', '"$configured" != "$NAME"', 'false'],
+	['the builder signs a package its tag does not name', /packed="\$\(jq .*\n/, 'packed="$NAME"\n'],
+	['the builder signs for another repository', '"$GITHUB_REPOSITORY" != ', '"" = '],
+	['the builder steps are missing or out of order', 'git merge-base --is-ancestor HEAD', 'true'],
+	[
+		'the builder steps are missing or out of order',
+		/( {6}# Runs before any code[\s\S]*?\n {10}\}\n)([\s\S]*?- run: pnpm build\n)/,
+		'$2$1',
+	],
 ];
 
 const CALLER_DEFECTS = [
@@ -314,7 +387,25 @@ const CALLER_DEFECTS = [
 	['publish does not check the provenance', 'in "$tarball" dist/sbom.cdx.json;', 'in "$tarball";'],
 	['publish ignores a failed command inside a pipe', /set -o pipefail\n/, ':\n'],
 	['publish does not check the packed name and version', '"$packed" != "$expected"', 'false'],
-	['two runs can attach files of one package at once', 'group: release-attach-', 'group: attach-'],
+	[
+		'publish does not check the packed name and version',
+		/packed="\$\(tar .*\n/,
+		'packed="$expected"\n',
+	],
+	['publish does not check which files the checksums cover', 'NF != 2 { exit 1 } ', ''],
+	[
+		'publish does not check which files the checksums cover',
+		'"$actual_subjects" != "$expected_subjects"',
+		'false',
+	],
+	['publish does not check the provenance', / \\\n +--deny-self-hosted-runners/, ''],
+	[
+		'attach does not have one group per tag',
+		'release-attach-${{ github.ref }}',
+		'release-attach-${{ needs.identify.outputs.name }}',
+	],
+	['publish does not check the signature', / +--certificate-github-workflow-repository .*\n/, ''],
+	['publish does not check the signature', / +--certificate-github-workflow-ref .*\n/, ''],
 	[
 		'publish does not check the signature',
 		'--certificate-github-workflow-sha "$GITHUB_SHA"',
@@ -349,8 +440,15 @@ const CALLER_DEFECTS = [
 	],
 ];
 
+const GUIDE_DEFECTS = [
+	/ +--certificate-github-workflow-repository .*\n/,
+	/ +--certificate-github-workflow-ref .*\n/,
+	/ \\\n +--deny-self-hosted-runners/,
+	/ \\\n +--deny-self-hosted-runners(?=\n```)/,
+].map((option) => ['SECURITY.md checks less than it promises', option, '']);
+
 describe('isolated release build', () => {
-	it('holds in release-build.yml and release-please.yml', () => {
+	it('holds in release-build.yml, release-please.yml and SECURITY.md', () => {
 		assert.deepEqual(isolationFindings(load()), []);
 	});
 
@@ -366,4 +464,5 @@ describe('isolated release build', () => {
 	};
 	refuses('builder', BUILDER_DEFECTS);
 	refuses('caller', CALLER_DEFECTS);
+	refuses('guide', GUIDE_DEFECTS);
 });

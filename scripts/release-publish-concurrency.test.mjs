@@ -2,7 +2,7 @@
 // publishes to npm declares a job-level concurrency group that is the same for
 // every version and retry of one package, with cancel-in-progress kept false.
 // Independent packages need separate groups so dependencies can publish. Reads
-// release-please.yml by indentation, the way release-sbom.test.mjs reads steps.
+// release-please.yml by indentation and refuses the forms it cannot read.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

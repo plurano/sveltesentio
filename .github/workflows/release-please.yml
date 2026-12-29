@@ -248,12 +248,15 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-build.yml" \
               --source-ref "$GITHUB_REF" \
-              --source-digest "$GITHUB_SHA"
+              --source-digest "$GITHUB_SHA" \
+              --deny-self-hosted-runners
           done
           cosign verify-blob \
             --bundle dist/checksums.txt.sigstore.json \
             --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/release-build.yml@$GITHUB_REF" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-repository "$GITHUB_REPOSITORY" \
+            --certificate-github-workflow-ref "$GITHUB_REF" \
             --certificate-github-workflow-sha "$GITHUB_SHA" \
             dist/checksums.txt
           expected="$EXPECTED_NAME@${GITHUB_REF_NAME##*-v}"
@@ -291,9 +294,11 @@ jobs:
   attach:
     needs: [identify, publish]
     if: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}
-    # Two runs of one package must not mix their files: each SBOM and signature is its own.
+    # Two runs of one tag must not mix their files: each SBOM and signature is its own.
+    # The group is per tag, because a third run cancels the pending one: another
+    # version in the group would then be on npm with its release still a draft.
     concurrency:
-      group: release-attach-${{ needs.identify.outputs.name }}
+      group: release-attach-${{ github.ref }}
       cancel-in-progress: false
     runs-on: ubuntu-26.04
     timeout-minutes: 10

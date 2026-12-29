@@ -549,16 +549,16 @@ describe('the step that starts the publish runs', needsShell, () => {
 });
 
 /** Files that published packages ship inside their tarballs. */
-const ATTESTED = ['src/**', 'config.yaml'];
+const SHIPPED = ['src/**', 'config.yaml'];
 
-/** Published packages of which the attestation would find no file. */
-function unattestedPackages(root) {
+/** Published packages whose tarball would hold no source file. */
+function emptyPackages(root) {
 	return readdirSync(join(root, 'packages')).filter((name) => {
 		const folder = join(root, 'packages', name);
 		if (!existsSync(join(folder, 'package.json'))) return false;
 		const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
 		if (manifest.private === true) return false;
-		return ATTESTED.every((path) => !existsSync(join(folder, path.replace('/**', ''))));
+		return SHIPPED.every((path) => !existsSync(join(folder, path.replace('/**', ''))));
 	});
 }
 
@@ -573,12 +573,12 @@ describe('first release of a package', () => {
 	const root = join(import.meta.dirname, '..');
 	const read = (name) => JSON.parse(readFileSync(join(root, name), 'utf8'));
 
-	it('finds a file to attest in every published package', () => {
-		assert.deepEqual(unattestedPackages(root), []);
+	it('finds a source file in every published package', () => {
+		assert.deepEqual(emptyPackages(root), []);
 	});
 
-	it('names a published package without a file to attest, and skips a private one', () => {
-		const planted = mkdtempSync(join(tmpdir(), 'unattested-'));
+	it('names a published package without a source file, and skips a private one', () => {
+		const planted = mkdtempSync(join(tmpdir(), 'empty-package-'));
 		try {
 			for (const [name, manifest] of [
 				['data', {}],
@@ -587,7 +587,7 @@ describe('first release of a package', () => {
 				mkdirSync(join(planted, 'packages', name), { recursive: true });
 				writeFileSync(join(planted, 'packages', name, 'package.json'), JSON.stringify(manifest));
 			}
-			assert.deepEqual(unattestedPackages(planted), ['data']);
+			assert.deepEqual(emptyPackages(planted), ['data']);
 		} finally {
 			rmSync(planted, { recursive: true });
 		}

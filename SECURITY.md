@@ -70,18 +70,27 @@ cosign verify-blob \
   --bundle checksums.txt.sigstore.json \
   --certificate-identity "https://github.com/plurano/sveltesentio/.github/workflows/release-build.yml@refs/tags/$TAG" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  --certificate-github-workflow-repository plurano/sveltesentio \
+  --certificate-github-workflow-ref "refs/tags/$TAG" \
   checksums.txt
 
 gh attestation verify "$TARBALL" \
   --repo plurano/sveltesentio \
   --signer-workflow plurano/sveltesentio/.github/workflows/release-build.yml \
-  --source-ref "refs/tags/$TAG"
+  --source-ref "refs/tags/$TAG" \
+  --deny-self-hosted-runners
 
 gh attestation verify sbom.cdx.json \
   --repo plurano/sveltesentio \
   --signer-workflow plurano/sveltesentio/.github/workflows/release-build.yml \
-  --source-ref "refs/tags/$TAG"
+  --source-ref "refs/tags/$TAG" \
+  --deny-self-hosted-runners
 ```
+
+Keep the repository and tag options of `cosign verify-blob`. The certificate
+identity names the workflow file, and another repository can call a public
+workflow file; `--certificate-github-workflow-repository` names the repository
+whose run asked for the signature.
 
 For each installed package name and version, npm checks the registry
 signature and any available provenance against the integrity value returned

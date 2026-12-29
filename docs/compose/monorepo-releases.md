@@ -42,7 +42,9 @@ in this repository differ from the recipe below.
   concurrency group for the entire `publish` job. Other packages can publish in
   parallel.
 - The `build` job calls `release-build.yml` on the tagged commit with no cache
-  restore, no downloaded artifacts, and no secrets. It installs from the frozen
+  restore, no downloaded artifacts, and no secrets. Before it runs any code of
+  that commit, it checks that the caller is this repository, that the tag names
+  the package and its version, and that the commit is on `main`. It installs from the frozen
   lockfile, runs `pnpm build`, packs the single `.tgz` tarball into `dist/`,
   generates `dist/sbom.cdx.json`, writes `dist/checksums.txt`, signs
   `dist/checksums.txt` with keyless `cosign sign-blob`
@@ -51,8 +53,9 @@ in this repository differ from the recipe below.
 - The `publish` job checks that the tag names the same package, waits up to ten
   minutes in total for workspace dependencies to appear on npm, downloads
   `release-files`, verifies `sha256sum --check --strict`, `gh attestation verify`
-  (bound to `release-build.yml` and the tag ref), and `cosign verify-blob`
-  (bound to the exact `release-build.yml` tag certificate identity), rechecks
+  (bound to `release-build.yml`, the tag ref, the commit and GitHub-hosted
+  runners), and `cosign verify-blob` (bound to the exact `release-build.yml` tag
+  certificate identity, the calling repository, the tag ref and the commit), rechecks
   the tag on npm, and publishes that verified tarball (`scripts/release-tarball-check.mjs`
   also verifies `dist.integrity` on npm after publish with a bounded retry for
   registry lag). The `attach` job (`contents: write` only, running no
@@ -62,11 +65,12 @@ in this repository differ from the recipe below.
 - release-please cuts each GitHub Release as a draft (`draft` and
   `force-tag-creation` in `release-please-config.json`): the tag exists at once,
   the release shows only with all its files. A release that stays a draft marks
-  a publish run that did not finish; retry it on its tag as below.
+  a run that did not finish, even when its version is on npm. Retry it on its tag
+  as below. `attach` has one group per tag, so another version never cancels it.
 - GitHub allows one running publisher and one pending job per package. A new
   arrival can replace the pending job, even for a different version. After
-  the package's runs finish, compare cancelled and failed tags with npm.
-  Retry missing versions in ascending order, one at a time, on the original
+  the package's runs finish, compare cancelled and failed tags with npm, and
+  list the releases that are still drafts. Retry both kinds in ascending order, one at a time, on the original
   tag with `gh workflow run release-please.yml --ref ui-v0.10.1`. Tags whose
   workflow still groups by tag must also be retried alone, since they do
   not share the package lock.
