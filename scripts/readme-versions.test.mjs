@@ -64,6 +64,15 @@ function versionClaims(source) {
 }
 
 /**
+ * Addresses in a `srcset`. A comma ends a candidate only after its address, so one inside stays.
+ * @param {string} srcset
+ */
+function srcsetTargets(srcset) {
+	const candidates = srcset.match(/[^\s,](?:\S*[^\s,])?(?:\s[^,]*)?/g) ?? [''];
+	return candidates.map((candidate) => candidate.split(/\s/)[0]);
+}
+
+/**
  * Targets of links and images that name no path inside the repository. `/x` starts at its root.
  * The rendered page is read, so Markdown and HTML count alike and character references are decoded.
  * @param {string} source @param {URL} base
@@ -71,13 +80,11 @@ function versionClaims(source) {
 function brokenPaths(source, base) {
 	const page = JSDOM.fragment(marked.parse(source, { async: false }));
 	const targets = [...page.querySelectorAll('[href], [src], [srcset]')].flatMap((element) => [
-		...['href', 'src'].flatMap((name) => element.getAttribute(name) ?? []),
-		...(element.getAttribute('srcset') ?? '')
-			.split(',')
-			.flatMap((candidate) => candidate.trim().split(/\s+/)[0] || []),
+		...['href', 'src'].flatMap((name) => element.getAttribute(name)?.trim() ?? []),
+		...(element.hasAttribute('srcset') ? srcsetTargets(element.getAttribute('srcset')) : []),
 	]);
 	return targets.filter((target) => {
-		if (target === '') return true;
+		if (target === '' || /^file:/i.test(target)) return true;
 		if (/^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(target)) return false;
 		const url = target.startsWith('/') ? new URL(`.${target}`, root) : new URL(target, base);
 		return !url.href.startsWith(root.href) || !existsSync(url);
@@ -112,6 +119,12 @@ test('a link or image to a missing path is found in Markdown and in HTML', () =>
 		['[a](docs/a&amp;b.md)', 'docs/a&b.md'],
 		['[a]()', ''],
 		['![a]()', ''],
+		['<a href="  ">a</a>', ''],
+		['<a href=" docs/missing.md ">a</a>', 'docs/missing.md'],
+		['<img srcset="" alt="a">', ''],
+		['<img srcset="LICENSE, docs/missing.png" alt="a">', 'docs/missing.png'],
+		['<img srcset="https://example.org/a?w=1,2 1x, docs/b,c.png 2x" alt="a">', 'docs/b,c.png'],
+		['[a](file:///LICENSE)', 'file:///LICENSE'],
 	]) {
 		assert.deepEqual(brokenPaths(source, base), [target], source);
 	}
@@ -122,6 +135,9 @@ test('existing paths, web addresses, anchors and code are not refused', () => {
 	for (const source of [
 		'[a](<../../LICENSE>) [b](/LICENSE) [c](../../docs/) [d](package.json#L1)',
 		'[a](https://example.org/x) [b](<https://example.org/x>) [c](//example.org/x)',
+		'<a href=" https://example.org ">a</a>',
+		'<img srcset="https://example.org/image?w=100,200 1x" alt="a">',
+		'<img srcset="https://example.org/a 1x, https://example.org/b 2x" alt="a">',
 		'[a](#top) [b](mailto:a@example.org)',
 		'`[a](docs/missing.md)` `<a href="docs/missing.md">`',
 		'<!-- <img src="docs/missing.svg"> -->',
