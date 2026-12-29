@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.1](https://github.com/plurano/sveltesentio/compare/media-v0.7.0...media-v0.7.1) (2026-12-29)
+
+### Bug Fixes
+
+- link the documentation from every published npm package ([#835](https://github.com/plurano/sveltesentio/issues/835)) ([c9c38b1](https://github.com/plurano/sveltesentio/commit/c9c38b1fe3db8c46768818de82396aff413f8a72))
+
 ## [0.7.0](https://github.com/plurano/sveltesentio/compare/media-v0.6.3...media-v0.7.0) (2026-12-26)
 
 ### ⚠ BREAKING CHANGES
