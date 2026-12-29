@@ -11,8 +11,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 const TAG_PATTERN = /^([a-z0-9-]+)-v(\d+\.\d+\.\d+)$/;
-const REGISTRY = 'https://registry.npmjs.org';
-const TIMEOUT_MS = 30_000;
+export const REGISTRY = 'https://registry.npmjs.org';
+export const TIMEOUT_MS = 30_000;
 const WAIT_ATTEMPTS = 20;
 const WAIT_MS = 30_000;
 // Shared by all dependencies, lookups included, so slow answers cannot use up
@@ -51,29 +51,29 @@ export function isLower(a, b) {
 	return index >= 0 && left[index] < right[index];
 }
 
-/** The versions and the error code in an answer of `npm view --json`. */
-function readAnswer(stdout) {
-	const answer = stdout.trim() === '' ? [] : JSON.parse(stdout);
-	// npm may give a package with one version as the bare version, not as a list.
-	return { versions: [answer].flat(), code: answer?.error?.code };
+/** Parsed values, exit status and error code of one uncached `npm view --json` call. */
+export function npmView(spec, field, timeout = TIMEOUT_MS) {
+	// --prefer-online: a repeated question must not be answered from the npm cache.
+	const options = [field, '--json', '--prefer-online', `--registry=${REGISTRY}`];
+	const result = spawnSync('npm', ['view', spec, ...options], {
+		encoding: 'utf8',
+		timeout,
+	});
+	if (result.error) throw new Error(`npm view ${spec} did not finish`, { cause: result.error });
+	const answer = result.stdout.trim() === '' ? [] : JSON.parse(result.stdout);
+	// npm may give a single value as a bare scalar or as a one-element list.
+	return { status: result.status, values: [answer].flat(), code: answer?.error?.code };
 }
 
 /** Every full version npm holds of a package, whatever its dist-tags say. */
 export function publishedVersions(name, timeout = TIMEOUT_MS) {
-	// --prefer-online: a repeated question must not be answered from the npm cache.
-	const options = ['versions', '--json', '--prefer-online', `--registry=${REGISTRY}`];
-	const result = spawnSync('npm', ['view', name, ...options], {
-		encoding: 'utf8',
-		timeout,
-	});
-	if (result.error) throw new Error(`npm view ${name} did not finish`, { cause: result.error });
-	const { versions, code } = readAnswer(result.stdout);
+	const { status, values, code } = npmView(name, 'versions', timeout);
 	if (code === 'E404') return [];
-	const readable = versions.length > 0 && versions.every((version) => typeof version === 'string');
-	if (result.status !== 0 || !readable) {
-		throw new Error(`npm view ${name} gave no version (${code ?? `exit ${result.status}`})`);
+	const readable = values.length > 0 && values.every((version) => typeof version === 'string');
+	if (status !== 0 || !readable) {
+		throw new Error(`npm view ${name} gave no version (${code ?? `exit ${status}`})`);
 	}
-	return versions;
+	return values;
 }
 
 /** Workspace packages a consumer of the manifest installs, with their versions. */

@@ -16,11 +16,15 @@ This recipe documents the end-to-end flow:
 
 ## State in this repository
 
-The [release workflow](../../.github/workflows/release-please.yml) in this
-repository differs from the recipe below.
+The [release workflow](../../.github/workflows/release-please.yml) and its
+isolated builder [`.github/workflows/release-build.yml`](../../.github/workflows/release-build.yml)
+in this repository differ from the recipe below.
 
-- One workflow, `release-please.yml`, opens the release pull requests,
-  publishes and attests. No `release-sveltekit.yml` exists here.
+- `release-please.yml` opens the release pull requests, verifies built release
+  files, publishes the verified archive to npm, and attaches assets to the
+  GitHub Release. `release-build.yml` (`on: workflow_call` only) builds, packs,
+  generates the SBOM, signs with cosign, and attests SLSA Build Level 3
+  provenance. No `release-sveltekit.yml` exists here.
 - `release-please-config.json` enables `separate-pull-requests`, opening one
   release pull request per package so a package with a breaking change does not
   hold back patches of others. `always-update` rebuilds the open ones after each
@@ -30,42 +34,68 @@ repository differs from the recipe below.
   opens: a commit that joins after it was marked ready needs a new proof.
 - Merge `core` first when a package uses something new from it. A published
   package pins the exact `core` version of its release commit.
-- The release job starts one run per release tag. A read-only job verifies
-  that the tagged commit is on `main`, then checks the tag against the package
-  name and version at that commit. A mistag cannot displace a pending release,
-  and a later rename on `main` cannot redirect a retry. All versions
-  and retries of that package share one concurrency group for the entire
-  publish job. Other packages can publish in parallel.
-- The publish job checks that the tag names the same package and works from
-  the tagged commit so the signed provenance identifies that commit. It waits
-  up to ten minutes in total for workspace dependencies to appear on npm,
-  then checks the package's versions and checks again just before publishing.
-  The group stays locked through attestation.
+- The release job starts one run per release tag. A read-only `identify` job
+  verifies that the tagged commit is on `main`, checks the tag against the
+  package name and version at that commit, and outputs both `name` and `path`.
+  A mistag cannot displace a pending release, and a later rename on `main`
+  cannot redirect a retry. All versions and retries of that package share one
+  concurrency group for the entire `publish` job. Other packages can publish in
+  parallel.
+- The `build` job calls `release-build.yml` on the tagged commit with no cache
+  restore, no downloaded artifacts, and no secrets. Before it runs any code of
+  that commit, it checks that the caller is this repository, that the tag names
+  the package and its version, and that the commit is on `main`. It installs from the frozen
+  lockfile, runs `pnpm build`, packs the single `.tgz` tarball into `dist/`,
+  generates `dist/sbom.cdx.json`, writes `dist/checksums.txt`, signs
+  `dist/checksums.txt` with keyless `cosign sign-blob`
+  (`dist/checksums.txt.sigstore.json`), attests SLSA Build Level 3 provenance
+  over the archive and `dist/sbom.cdx.json`, and uploads `release-files`.
+- The `publish` job checks that the tag names the same package, waits up to ten
+  minutes in total for workspace dependencies to appear on npm, downloads
+  `release-files`, verifies `sha256sum --check --strict`, `gh attestation verify`
+  (bound to `release-build.yml`, the tag ref, the commit and GitHub-hosted
+  runners), and `cosign verify-blob` (bound to the exact `release-build.yml` tag
+  certificate identity, the calling repository, the tag ref and the commit), rechecks
+  the tag on npm, and publishes that verified tarball (`scripts/release-tarball-check.mjs`
+  also verifies `dist.integrity` on npm after publish with a bounded retry for
+  registry lag). The `attach` job (`contents: write` only, running no
+  repository code and no install) then uploads the tarball, `sbom.cdx.json`,
+  `checksums.txt`, and `checksums.txt.sigstore.json` to the GitHub Release and
+  makes that release public.
+- release-please cuts each GitHub Release as a draft (`draft` and
+  `force-tag-creation` in `release-please-config.json`): the tag exists at once,
+  the release shows only with all its files. A release that stays a draft marks
+  a run that did not finish, even when its version is on npm. Retry it on its tag
+  as below. `attach` has one group per tag, so another version never cancels it.
 - GitHub allows one running publisher and one pending job per package. A new
   arrival can replace the pending job, even for a different version. After
-  the package's runs finish, compare cancelled and failed tags with npm.
-  Retry missing versions in ascending order, one at a time, on the original
+  the package's runs finish, compare cancelled and failed tags with npm, and
+  list the releases that are still drafts. Retry both kinds in ascending order, one at a time, on the original
   tag with `gh workflow run release-please.yml --ref ui-v0.10.1`. Tags whose
   workflow still groups by tag must also be retried alone, since they do
   not share the package lock.
 - If npm already has a higher version and the missing version never reached
   npm, release a new patch to avoid moving `latest` backwards. A tag that
-  predates the publish job also needs a new patch. Retry an already published
-  version on its tag to add a missing attestation.
+  predates the publish job also needs a new patch. When a version is already on
+  npm and its SHA-512 `dist.integrity` matches the rebuilt tarball, a retry
+  skips `pnpm publish` and runs `attach` to finish uploading the GitHub Release
+  assets; if npm serves different bytes, `scripts/release-tarball-check.mjs`
+  fails by name.
 - If a `core` version never reached npm and a newer one did, a package that
   pins the missing version cannot be published either. Release a new patch of
   that package too.
 - When the release step itself fails partway, a tag can exist without a publish
   run, and a repeated release run does not find it again. Compare the new tags
   with npm and start the workflow on each missing one.
-- The publish job creates a SLSA Build Level 2 attestation for the files in
-  `src/`. For the data-only `@sveltesentio/versions` package, it covers
-  `config.yaml` instead. The job also saves a CycloneDX SBOM as a workflow
-  artifact for each package.
-- Check the [npm provenance for each package version](../../SECURITY.md#supply-chain)
-  separately from the GitHub attestation for its source files.
-- [#280](https://github.com/plurano/sveltesentio/issues/280) tracks the remaining
-  work on release SBOMs, SBOM attestations and cosign signatures.
+- Releases built after `release-build.yml` lands carry SLSA Build Level 3
+  provenance over the packed `.tgz` archive and `sbom.cdx.json`, a keyless
+  cosign bundle over `checksums.txt`, and all four assets attached to the
+  GitHub Release. Older releases cut before this change stay at SLSA Build
+  Level 2 (source-file attestations signed in `release-please.yml`, without
+  attached SBOMs or cosign bundles).
+- See [Supply chain](../../SECURITY.md#supply-chain) for copy-paste commands
+  verifying the GitHub Release assets, SLSA attestations, cosign bundle, and
+  npm registry provenance.
 
 ## Related
 
@@ -319,9 +349,16 @@ In this example, `actions/attest-sbom` links the SBOM to the package’s
 `package.json`. The workflow uploads the SBOM as an artifact. It does not
 publish a separate signature for the SBOM or attach it to a release.
 
-The [project workflow](../../.github/workflows/release-please.yml) generates
-an SBOM but does not run `actions/attest-sbom`. See [Supply chain](../../SECURITY.md#supply-chain)
-for instructions on checking the source and npm archive attestations.
+In this repository, [`.github/workflows/release-build.yml`](../../.github/workflows/release-build.yml)
+packs the release tarball, generates `dist/sbom.cdx.json` with
+`anchore/sbom-action`, signs `dist/checksums.txt` over both files with
+`cosign sign-blob`, and attests SLSA Build Level 3 provenance over
+the same two files with `actions/attest-build-provenance` before
+[`.github/workflows/release-please.yml`](../../.github/workflows/release-please.yml)
+verifies those proofs, publishes that tarball, and attaches the files to the
+GitHub Release (for releases built after this change; older releases remain at
+Level 2). See [Supply chain](../../SECURITY.md#supply-chain) for verification
+commands.
 
 ## Local release dry-run
 

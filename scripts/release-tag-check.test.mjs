@@ -548,18 +548,17 @@ describe('the step that starts the publish runs', needsShell, () => {
 	});
 });
 
-const TAG_PATH = '${{ steps.check.outputs.path }}';
-/** What the attestation covers inside the released package. */
-const ATTESTED = ['src/**', 'config.yaml'];
+/** Files that published packages ship inside their tarballs. */
+const SHIPPED = ['src/**', 'config.yaml'];
 
-/** Published packages of which the attestation would find no file. */
-function unattestedPackages(root) {
+/** Published packages whose tarball would hold no source file. */
+function emptyPackages(root) {
 	return readdirSync(join(root, 'packages')).filter((name) => {
 		const folder = join(root, 'packages', name);
 		if (!existsSync(join(folder, 'package.json'))) return false;
 		const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
 		if (manifest.private === true) return false;
-		return ATTESTED.every((path) => !existsSync(join(folder, path.replace('/**', ''))));
+		return SHIPPED.every((path) => !existsSync(join(folder, path.replace('/**', ''))));
 	});
 }
 
@@ -574,12 +573,12 @@ describe('first release of a package', () => {
 	const root = join(import.meta.dirname, '..');
 	const read = (name) => JSON.parse(readFileSync(join(root, name), 'utf8'));
 
-	it('finds a file to attest in every published package', () => {
-		assert.deepEqual(unattestedPackages(root), []);
+	it('finds a source file in every published package', () => {
+		assert.deepEqual(emptyPackages(root), []);
 	});
 
-	it('names a published package without a file to attest, and skips a private one', () => {
-		const planted = mkdtempSync(join(tmpdir(), 'unattested-'));
+	it('names a published package without a source file, and skips a private one', () => {
+		const planted = mkdtempSync(join(tmpdir(), 'empty-package-'));
 		try {
 			for (const [name, manifest] of [
 				['data', {}],
@@ -588,7 +587,7 @@ describe('first release of a package', () => {
 				mkdirSync(join(planted, 'packages', name), { recursive: true });
 				writeFileSync(join(planted, 'packages', name, 'package.json'), JSON.stringify(manifest));
 			}
-			assert.deepEqual(unattestedPackages(planted), ['data']);
+			assert.deepEqual(emptyPackages(planted), ['data']);
 		} finally {
 			rmSync(planted, { recursive: true });
 		}
@@ -611,6 +610,7 @@ function identificationRules(identify, publish, checkAt, tagOnly) {
 	const steps = publish.steps;
 	const trusted = identify.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
 	const tag = identify.steps.find((step) => step.id === 'tag');
+	const publishNeeds = [publish.needs].flat();
 	return [
 		[identify.if === tagOnly, 'identification runs outside a tag'],
 		[
@@ -631,10 +631,14 @@ function identificationRules(identify, publish, checkAt, tagOnly) {
 		],
 		[
 			tag?.run === 'node scripts/release-tag-check.mjs --identify' &&
-				identify.outputs.name === '${{ steps.tag.outputs.name }}',
+				identify.outputs.name === '${{ steps.tag.outputs.name }}' &&
+				identify.outputs.path === '${{ steps.tag.outputs.path }}',
 			'identification does not return the configured package',
 		],
-		[publish.needs === 'identify', 'publish does not wait for identification'],
+		[
+			publishNeeds.includes('identify') && publishNeeds.includes('build'),
+			'publish does not wait for identification',
+		],
 		[
 			steps[checkAt]?.env?.EXPECTED_PACKAGE === '${{ needs.identify.outputs.name }}',
 			'tag check does not verify the publish group',
@@ -647,17 +651,20 @@ function publishSteps(steps) {
 	const at = (pattern) =>
 		steps.findIndex((step) => pattern.test(`${step.uses ?? ''}\n${step.run ?? ''}`));
 	const publishStep = steps[at(/\bpnpm\b.*\bpublish\b/)];
-	const attestStep = steps[at(/^actions\/attest-build-provenance@/)];
+	const downloadAt = at(/^actions\/download-artifact@/);
 	const checkout = steps[at(/^actions\/checkout@/)];
 	const checkAt = at(/^node scripts\/release-tag-check\.mjs$/m);
-	return { at, publishStep, attestStep, checkout, checkAt };
+	return { at, publishStep, downloadAt, checkout, checkAt };
 }
 
-/** Reasons the publish job could publish something else than its own tag. */
+/**
+ * Reasons the publish job could publish something else than its own tag. What it
+ * may send to npm is checked in release-build-isolation.test.mjs.
+ */
 function publishJobFindings(workflow) {
-	const { identify, publish, 'release-please': release } = workflow.jobs;
+	const { attach, identify, publish, 'release-please': release } = workflow.jobs;
 	const steps = publish.steps;
-	const { at, publishStep, attestStep, checkout, checkAt } = publishSteps(steps);
+	const { at, publishStep, downloadAt, checkout, checkAt } = publishSteps(steps);
 	const startStep = release.steps.find((step) => /\bgh workflow run\b/.test(step.run ?? ''));
 	const tagOnly =
 		"${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/') }}";
@@ -667,15 +674,12 @@ function publishJobFindings(workflow) {
 		[checkout.with.ref === undefined, 'publish job checks out another ref'],
 		[checkout.with['fetch-depth'] === 0, 'publish job cannot see main'],
 		[
-			publish.permissions['id-token'] === 'write' && publish.permissions.attestations === 'write',
+			publish.permissions['id-token'] === 'write' &&
+				publish.permissions.contents === 'read' &&
+				publish.permissions.attestations === 'read',
 			'publish job cannot sign',
 		],
-		[
-			steps.indexOf(publishStep) < steps.indexOf(attestStep) &&
-				publishStep.if === undefined &&
-				attestStep.if === undefined,
-			'publish or attestation can be skipped',
-		],
+		[publishStep !== undefined && publishStep.if === undefined, 'publish can be skipped'],
 		[
 			startStep.if === "${{ !cancelled() && steps.release.outputs.releases_created == 'true' }}",
 			'a failed pull request update hides the released tags',
@@ -687,22 +691,18 @@ function publishJobFindings(workflow) {
 			steps.every((step) => step['continue-on-error'] === undefined),
 			'a failed publish step does not stop the job',
 		],
-		[checkAt < at(/\bpnpm install\b/), 'tag check runs after install'],
 		[
-			steps[steps.indexOf(publishStep) - 1].run === `${steps[checkAt]?.run} --no-wait`,
-			'the tag is not checked again right before publishing',
+			checkAt >= 0 && checkAt < downloadAt && at(/\bpnpm install\b/) === -1,
+			'tag check runs after install',
 		],
-		[/--filter="\$NAME"/.test(publishStep.run), 'publish is not limited to one package'],
-		[publishStep.env.NAME === '${{ steps.check.outputs.name }}', 'publish name is not checked'],
 		[
-			attestStep.with['subject-path'].trim() ===
-				ATTESTED.map((path) => `${TAG_PATH}/${path}`).join('\n'),
-			'attestation covers other packages',
+			steps[steps.indexOf(publishStep) - 1]?.run === `${steps[checkAt]?.run} --no-wait`,
+			'the tag is not checked again right before publishing',
 		],
 		[release.permissions['id-token'] === undefined, 'release job can sign'],
 		[release.permissions.actions === 'write', 'release job cannot start runs'],
 		[
-			[...identify.steps, ...steps, ...release.steps].every(
+			[...identify.steps, ...steps, ...release.steps, ...(attach?.steps ?? [])].every(
 				(step) => !(step.run ?? '').includes('${{'),
 			),
 			'expression inside a run script',
@@ -749,10 +749,7 @@ describe('release-please.yml publish job', () => {
 		['publish job checks out another ref', (w) => void (find(w, /checkout@/).with.ref = 'main')],
 		['publish job cannot see main', (w) => void delete find(w, /checkout@/).with['fetch-depth']],
 		['publish job cannot sign', (w) => void delete w.jobs.publish.permissions['id-token']],
-		[
-			'publish or attestation can be skipped',
-			(w) => void (find(w, /attest-build/).if = 'success()'),
-		],
+		['publish can be skipped', (w) => void (find(w, /pnpm.*publish/).if = 'success()')],
 		[
 			'a failed pull request update hides the released tags',
 			(w) => void (startOf(w).if = "${{ steps.release.outputs.releases_created == 'true' }}"),
@@ -780,14 +777,6 @@ describe('release-please.yml publish job', () => {
 					0,
 					{ run: 'sleep 1' },
 				),
-		],
-		[
-			'publish is not limited to one package',
-			(w) => void (find(w, /pnpm.*publish/).run = 'pnpm -r publish'),
-		],
-		[
-			'attestation covers other packages',
-			(w) => void (find(w, /attest-build/).with['subject-path'] = 'packages/*/src/**'),
 		],
 		[
 			'release job can sign',

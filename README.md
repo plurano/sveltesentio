@@ -144,7 +144,7 @@ Each name links to its npm page, which shows the current version.
 
 All 20 packages above are published and still in `0.x`. Until 1.0, a minor release can contain a breaking change. When it does, the changelog of that package lists it under "BREAKING CHANGES".
 
-Every current npm version carries a provenance record, so you can check that it was built from this repository. Some records show its earlier address, `golusoris/sveltesentio`, which leads here. [SECURITY.md](SECURITY.md) shows how, and how to report a security problem. A list of the parts inside each release (SBOM) is [not attached to the releases yet](https://github.com/plurano/sveltesentio/issues/280).
+Every current npm version carries a provenance record, so you can check that it was built from this repository. Some records show its earlier address, `golusoris/sveltesentio`, which leads here. [SECURITY.md](SECURITY.md) shows how, and how to report a security problem. A list of the parts inside each release (SBOM) and a signature are attached to each new release; releases before `release-build.yml` do not have them.
 
 Plans are in the [milestones](https://github.com/plurano/sveltesentio/milestones), and finished work is in the [releases](https://github.com/plurano/sveltesentio/releases).
 
