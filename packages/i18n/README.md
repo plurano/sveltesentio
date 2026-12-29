@@ -6,7 +6,7 @@ Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable S
 
 ## Status
 
-v0.3.0 — shipped: `paraglideVitePlugin` passthrough, `getTextDirection`/RTL, Intl formatters, the a11y announcer, `loadLocaleFont`, and the `<LangSync>` / `<LocaleSwitcher>` components.
+The package includes the `paraglideVitePlugin` passthrough, `getTextDirection`/RTL, Intl formatters, the a11y announcer, `loadLocaleFont`, and the `<LangSync>` / `<LocaleSwitcher>` components.
 
 ## Sub-exports
 

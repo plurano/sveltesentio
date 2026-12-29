@@ -6,7 +6,7 @@ Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable S
 
 ## Status
 
-✅ v0.2.0 — `SseClient`, `computeBackoff`, `createBufferedEmitter`, the
+`SseClient`, `computeBackoff`, `createBufferedEmitter`, the
 `useSSE()` rune, and the ConnectRPC server-streaming half
 (`createConnectStream` + `useConnectStream()`) have shipped. Yjs WebSocket
 lives in [`@sveltesentio/collab`](../collab).

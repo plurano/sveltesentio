@@ -1,0 +1,53 @@
+// Release Please updates manifests, so README status text must survive a release unchanged.
+import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const release = /\bv?\d+\.\d+\.\d+\b/i;
+
+/** @param {string} source */
+function versionClaims(source) {
+	let section = '';
+	return source.split(/\r?\n/).filter((line) => {
+		const heading = /^##\s+(.+)/.exec(line);
+		if (heading) section = heading[1].trim().toLowerCase();
+		if (!release.test(line)) return false;
+		if (/^(?:the )?packages$/.test(section)) {
+			return line.includes('@sveltesentio/') && line.includes('|');
+		}
+		if (section === 'status') return true;
+		// The opening summary may also mention a minimum tool version.
+		return (
+			section === '' && /(?:\bv|@sveltesentio\/[\w-]+@|\bversion\s+)\d+\.\d+\.\d+\b/i.test(line)
+		);
+	});
+}
+
+test('README status and npm table point readers to the registry for current versions', () => {
+	const root = new URL('../', import.meta.url);
+	const paths = globSync('packages/*/README.md', { cwd: root });
+	assert.ok(paths.length > 0);
+	const claims = ['README.md', ...paths].flatMap((path) =>
+		versionClaims(readFileSync(new URL(path, root), 'utf8')).map((line) => `${path}: ${line}`),
+	);
+	assert.deepEqual(claims, []);
+});
+
+test('rejects hand-written releases and preserves compatibility and licence history', () => {
+	for (const source of [
+		'## Packages\n| @sveltesentio/demo | 0.1.0 |',
+		'## The packages\r\n| @sveltesentio/demo | v1.2.3-beta |',
+		'## Status\n\n✅ v0.2.0 — shipped',
+		'## Status\n**LANDED (0.2.0):**',
+		'> Pre-alpha (v0.1.0).',
+		'# @sveltesentio/demo@2.3.4',
+	]) {
+		assert.equal(versionClaims(source).length, 1, source);
+	}
+	assert.deepEqual(
+		versionClaims(
+			'Requires pnpm >=12.26.0\n## Status\nPublished on npm.\n## Usage\nSince v1.2.3\n## Licence\n| @sveltesentio/demo | 0.1.0 |',
+		),
+		[],
+	);
+});

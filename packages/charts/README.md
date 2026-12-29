@@ -6,7 +6,7 @@ Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable S
 
 ## Status
 
-✅ v0.5.0 — the `<ChartFigure>` accessibility wrapper, the `buildDataTableModel`
+The `<ChartFigure>` accessibility wrapper, the `buildDataTableModel`
 screen-reader fallback builder, and the `dashboardPreset` defaults have shipped.
 The `<Chart>` primitive (`./chart`), the five semantic chart components
 (`./line`, `./area`, `./bar`, `./pie`, `./scatter`), and the uPlot streaming
