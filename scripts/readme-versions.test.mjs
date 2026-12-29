@@ -1,6 +1,7 @@
-// Release Please updates manifests, so README status text must survive a release unchanged.
+// Release Please updates manifests, so README status text must survive a release unchanged. Links from
+// a README to a file of the repository must name a file that exists.
 import assert from 'node:assert/strict';
-import { globSync, readFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const release = /\bv?\d+\.\d+\.\d+\b/i;
@@ -32,6 +33,35 @@ function versionClaims(source) {
 		);
 	});
 }
+
+/** @param {string} source @param {URL} base */
+function brokenFileLinks(source, base) {
+	return [...source.matchAll(/\]\((?![a-z][a-z+.-]*:|#|\/)([^)#\s]+)[^)]*\)/gi)]
+		.map((match) => match[1])
+		.filter((target) => !existsSync(new URL(target, base)));
+}
+
+test('README links to repository files name files that exist', () => {
+	const root = new URL('../', import.meta.url);
+	const broken = ['README.md', ...globSync('packages/*/README.md', { cwd: root })].flatMap(
+		(path) => {
+			const base = new URL(path, root);
+			return brokenFileLinks(readFileSync(base, 'utf8'), base).map((link) => `${path}: ${link}`);
+		},
+	);
+	assert.deepEqual(broken, []);
+});
+
+test('a link to a missing file is found, web addresses and anchors are not read as files', () => {
+	const base = new URL('../README.md', import.meta.url);
+	assert.deepEqual(
+		brokenFileLinks(
+			'[a](docs/missing.md#part) [b](https://example.org/x) [c](#top) [d](LICENSE)',
+			base,
+		),
+		['docs/missing.md'],
+	);
+});
 
 test('README status and npm table point readers to the registry for current versions', () => {
 	const root = new URL('../', import.meta.url);

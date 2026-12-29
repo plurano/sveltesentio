@@ -102,7 +102,7 @@ Out of scope: a caller that sabotages its own provider's `_WS` or active-binding
 
 ## Related ADRs
 
-- [ADR-0009](../../docs/adr/0009-yjs-ywebsocket-framework-lock.md) — Yjs + `y-websocket` framework lock.
+- [ADR-0009](../../docs/adr/0009-yjs-y-websocket-collab.md) — Yjs + `y-websocket` framework lock.
 - [ADR-0039](../../docs/adr/0039-y-websocket-createYjsStore.md) — `createYjsStore` rune helper.
 
 ## License
