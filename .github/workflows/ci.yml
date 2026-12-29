@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # ready_for_review: the merge train marks a held draft ready to start its checks.
+    types: [opened, synchronize, reopened, ready_for_review]
   # The merge queue waits for the required checks on this event. It runs every package;
   # CI Gate names the pull request only jobs it skips.
   merge_group:
@@ -14,7 +16,7 @@ permissions:
 
 # The engine commit every hook, Makefile target and hosted job runs (.config/lefthook/engine.sh reads it).
 env:
-  PRAETOR_REF: 37f99c0218c6f9587fb129c942e81e467a888ad2
+  PRAETOR_REF: 97cf81dde141483d7e572281ad605b8f2e756293
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}

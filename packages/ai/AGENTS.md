@@ -54,7 +54,7 @@ Per [ADR-0045](../../docs/adr/0045-ai-audit-hook-zod-schema.md):
 - `aiAuditRecordSchema` (Zod v4) covers Article 12 requirements: `id`, `timestamp`, `model`, `prompt`/`promptHash`, `output`/`outputHash`, `userId?` (pseudonymous), `purpose`, `humanOverride`, `latencyMs?`.
 - Covers EU-AI-Act fields: `riskTier?` (`minimal | limited | high | unacceptable`), `disclosureShown?` (Art. 50).
 - Redaction keeps hash fields while dropping raw `prompt`/`output`.
-- Canonical shape lives in [docs/compliance/ai-audit-log.md](../../docs/compliance/ai-audit-log.md) (TBD).
+- Canonical shape = `aiAuditRecordSchema` in [src/audit.ts](src/audit.ts); decision: [ADR-0045](../../docs/adr/0045-ai-audit-hook-zod-schema.md).
 
 ## Invariants
 

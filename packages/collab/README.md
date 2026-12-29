@@ -48,7 +48,7 @@ for a store in a component and the raw helper everywhere else.
 | `@sveltesentio/collab/presence-store` | `createPresenceStore` — the rune-backed counterpart to `./awareness`                                                 |
 | `@sveltesentio/collab/provider`       | `connectProvider`, `resolveAuthParams` — provider connection and auth binding                                        |
 
-## Awareness / presence (v0.2.0)
+## Awareness / presence
 
 Typed helpers over a `y-protocols/awareness` Awareness instance. `y-protocols`
 is an **optional** peer — the helpers are written against a structural
@@ -102,7 +102,7 @@ Out of scope: a caller that sabotages its own provider's `_WS` or active-binding
 
 ## Related ADRs
 
-- [ADR-0009](../../docs/adr/0009-yjs-ywebsocket-framework-lock.md) — Yjs + `y-websocket` framework lock.
+- [ADR-0009](../../docs/adr/0009-yjs-y-websocket-collab.md) — Yjs + `y-websocket` framework lock.
 - [ADR-0039](../../docs/adr/0039-y-websocket-createYjsStore.md) — `createYjsStore` rune helper.
 
 ## License
