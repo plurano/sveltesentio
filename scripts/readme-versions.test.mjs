@@ -1,30 +1,37 @@
 // Release Please updates manifests, so README status text must survive a release unchanged. Links from
-// a README to a file of the repository must name a file that exists.
+// a README or a package's AGENTS.md to a path of the repository must name one that exists.
 import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { marked } from 'marked';
+
+const root = new URL('../', import.meta.url);
 
 const release = /\bv?\d+\.\d+\.\d+\b/i;
 
 /** @param {string} source */
 function versionClaims(source) {
 	let section = '';
-	return source.split(/\r?\n/).filter((line) => {
+	// Code blocks are examples: a comment such as `## Setup` in one opens no section.
+	const prose = marked
+		.lexer(source)
+		.filter((token) => token.type !== 'code')
+		.map((token) => token.raw)
+		.join('');
+	return prose.split(/\r?\n/).filter((line) => {
 		const heading = /^##\s+(.+)/.exec(line);
 		if (heading) {
 			section = heading[1].trim().toLowerCase();
 			if (/^status\b/.test(section)) section = 'status';
 		}
 		if (!release.test(line)) return false;
-		if (/^#{2,6}\s/.test(line)) return true;
+		const history = ['licence', 'license', 'compatibility'].includes(section);
+		if (/^#{2,6}\s/.test(line)) return heading !== null || !history;
 		if (/^(?:the )?packages$/.test(section)) {
 			return line.includes('@sveltesentio/') && line.includes('|');
 		}
 		if (section === 'status') return true;
-		if (
-			/^\s*\|/.test(line) &&
-			!['usage', 'licence', 'license', 'compatibility'].includes(section)
-		) {
+		if (/^\s*\|/.test(line) && section !== 'usage' && !history) {
 			return /\b(?:landed|shipped|released)\s+\(?v?\d+\.\d+\.\d+\b/i.test(line);
 		}
 		// The opening summary may also mention a minimum tool version.
@@ -34,37 +41,64 @@ function versionClaims(source) {
 	});
 }
 
-/** @param {string} source @param {URL} base */
-function brokenFileLinks(source, base) {
-	return [...source.matchAll(/\]\((?![a-z][a-z+.-]*:|#|\/)([^)#\s]+)[^)]*\)/gi)]
-		.map((match) => match[1])
-		.filter((target) => !existsSync(new URL(target, base)));
+/**
+ * Targets of links and images that name no path inside the repository. `/x` starts at its root.
+ * @param {string} source @param {URL} base
+ */
+function brokenPaths(source, base) {
+	/** @type {string[]} */
+	const targets = [];
+	marked.walkTokens(marked.lexer(source), (token) => {
+		if (token.type === 'link' || token.type === 'image') targets.push(token.href);
+	});
+	return targets.filter((target) => {
+		if (/^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(target)) return false;
+		const url = target.startsWith('/') ? new URL(`.${target}`, root) : new URL(target, base);
+		return !url.href.startsWith(root.href) || !existsSync(url);
+	});
 }
 
-test('README links to repository files name files that exist', () => {
-	const root = new URL('../', import.meta.url);
-	const broken = ['README.md', ...globSync('packages/*/README.md', { cwd: root })].flatMap(
-		(path) => {
-			const base = new URL(path, root);
-			return brokenFileLinks(readFileSync(base, 'utf8'), base).map((link) => `${path}: ${link}`);
-		},
-	);
+test('links to repository paths name paths that exist', () => {
+	const paths = globSync('packages/*/{README,AGENTS}.md', { cwd: root });
+	assert.ok(paths.length > 0);
+	const broken = ['README.md', ...paths].flatMap((path) => {
+		const base = new URL(path, root);
+		return brokenPaths(readFileSync(base, 'utf8'), base).map((link) => `${path}: ${link}`);
+	});
 	assert.deepEqual(broken, []);
 });
 
-test('a link to a missing file is found, web addresses and anchors are not read as files', () => {
+test('a link or image to a missing path is found in every Markdown spelling', () => {
 	const base = new URL('../README.md', import.meta.url);
-	assert.deepEqual(
-		brokenFileLinks(
-			'[a](docs/missing.md#part) [b](https://example.org/x) [c](#top) [d](LICENSE)',
-			base,
-		),
-		['docs/missing.md'],
-	);
+	for (const [source, target] of [
+		['[a](docs/missing.md#part)', 'docs/missing.md#part'],
+		['[a]( docs/missing.md "title")', 'docs/missing.md'],
+		['[a](<docs/my file.md>)', 'docs/my file.md'],
+		['[a](docs/missing(1).md)', 'docs/missing(1).md'],
+		['[a](/docs/missing.md)', '/docs/missing.md'],
+		['![a](docs/missing.png)', 'docs/missing.png'],
+		['[a][ref]\n\n[ref]: docs/missing.md', 'docs/missing.md'],
+		['| a |\n| - |\n| [a](docs/missing.md) |', 'docs/missing.md'],
+		['[outside](../)', '../'],
+	]) {
+		assert.deepEqual(brokenPaths(source, base), [target], source);
+	}
+});
+
+test('existing paths, web addresses, anchors and code are not refused', () => {
+	const base = new URL('../packages/core/README.md', import.meta.url);
+	for (const source of [
+		'[a](<../../LICENSE>) [b](/LICENSE) [c](../../docs/) [d](package.json#L1)',
+		'[a](https://example.org/x) [b](<https://example.org/x>) [c](//example.org/x)',
+		'[a](#top) [b](mailto:a@example.org)',
+		'`[a](docs/missing.md)`',
+		'```ts\nhandlers[kind](event);\n```',
+	]) {
+		assert.deepEqual(brokenPaths(source, base), [], source);
+	}
 });
 
 test('README status and npm table point readers to the registry for current versions', () => {
-	const root = new URL('../', import.meta.url);
 	const paths = globSync('packages/*/README.md', { cwd: root });
 	assert.ok(paths.length > 0);
 	const claims = ['README.md', ...paths].flatMap((path) =>
@@ -100,10 +134,15 @@ test('versioned headings cannot hide stale status claims', () => {
 	]);
 	assert.equal(versionClaims('## Orchestration surface (v0.6.0)').length, 1);
 	assert.equal(versionClaims('## Usage\n### Adapters (v0.6.0)').length, 1);
+	assert.equal(versionClaims('## Licence (v0.6.0)').length, 1);
+	assert.deepEqual(versionClaims('## Status\n\n```sh\n## Setup 1.2.3\n```\n\nShipped v1.2.2'), [
+		'Shipped v1.2.2',
+	]);
 });
 
 test('both spellings of license permit release history', () => {
 	for (const section of ['License', 'Licence']) {
 		assert.deepEqual(versionClaims(`## ${section}\n| First release | Released 0.2.0 |`), []);
+		assert.deepEqual(versionClaims(`## ${section}\n### Releases up to 0.6.0`), []);
 	}
 });
