@@ -147,9 +147,9 @@ function isNotFound(error) {
 }
 
 /**
- * Whether GitHub answered the deletion with its refusal: one GraphQL error with
- * this text and no HTTP error status. A timeout, a server error or any other
- * GraphQL error is a failed request instead.
+ * Whether GitHub answered the deletion with its refusal: a response whose only
+ * GraphQL error starts with this text. A timeout, a killed request, a response
+ * without that error or any other GraphQL error is a failed request instead.
  */
 function isRefusedUpdate(error) {
 	if (error === null || typeof error !== 'object') return false;

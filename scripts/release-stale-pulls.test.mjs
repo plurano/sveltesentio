@@ -462,22 +462,6 @@ describe('closeStaleReleasePulls', () => {
 		});
 	}
 
-	it('deletion refused with an unmoved branch: fails and neither closes nor comments', () => {
-		const fake = fakeGh({ failOn: isDelete });
-		assert.throws(
-			() =>
-				closeStaleReleasePulls({
-					repo: REPO,
-					releaseBot: BOT,
-					config: releaseConfig,
-					gh: fake.gh,
-					log: () => {},
-				}),
-			/HTTP 500/u,
-		);
-		assert.deepEqual(fake.calls.filter(isMutation).map(isDelete), [true]);
-	});
-
 	const graphqlError = (message) =>
 		Object.assign(new Error(`Command failed: gh api graphql\ngh: ${message}`), {
 			status: 1,
@@ -485,6 +469,18 @@ describe('closeStaleReleasePulls', () => {
 			stderr: `gh: ${message}\n`,
 		});
 	const refused = graphqlError('Something went wrong while executing your query on 2026-12-29.');
+
+	it('deletion refused with an unmoved branch: fails and neither closes nor comments', () => {
+		const fake = fakeGh();
+		const gh = (args) => {
+			if (isDelete(args)) throw refused;
+			return fake.gh(args);
+		};
+		const options = { repo: REPO, releaseBot: BOT, config: releaseConfig, log: () => {} };
+		assert.throws(() => closeStaleReleasePulls({ ...options, gh }), refused);
+		assert.equal(fake.calls.some(isMutation), false);
+	});
+
 	const failures = [
 		['HTTP 500', httpServerError(), /HTTP 500/u],
 		['timeout', Object.assign(new Error('gh ETIMEDOUT'), { code: 'ETIMEDOUT' }), /ETIMEDOUT/u],
@@ -513,6 +509,7 @@ describe('closeStaleReleasePulls', () => {
 	for (const [state, branches] of [
 		['moved', { [I18N_BRANCH]: SHA_B }],
 		['absent', {}],
+		['unmoved', { [I18N_BRANCH]: SHA_A }],
 	]) {
 		for (const [name, error, pattern] of failures) {
 			it(`deletion fails with ${name} and the branch ${state}: the error is not swallowed`, () => {
