@@ -57,9 +57,9 @@ in this repository differ from the recipe below.
   runners), and `cosign verify-blob` (bound to the exact `release-build.yml` tag
   certificate identity, the calling repository, the tag ref and the commit), rechecks
   the tag on npm, and publishes that verified tarball (`scripts/release-tarball-check.mjs`
-  also verifies `dist.integrity` on npm after publish with a bounded retry for
-  registry lag). The `attach` job (`contents: write` only, running no
-  repository code and no install) then uploads the tarball, `sbom.cdx.json`,
+  also verifies `dist.integrity` on npm after publish, waiting up to ten
+  minutes for npm to list the version). The `attach` job (`contents: write`
+  only, running no repository code and no install) then uploads the tarball, `sbom.cdx.json`,
   `checksums.txt`, and `checksums.txt.sigstore.json` to the GitHub Release and
   makes that release public.
 - release-please cuts each GitHub Release as a draft (`draft` and

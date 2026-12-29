@@ -228,6 +228,44 @@ describe('checkReleaseTarball', () => {
 		assert.equal(waits, 3);
 	});
 
+	it('late listing: passes when npm lists the version 130 s after publish', async () => {
+		let time = 0;
+		const state = await checkReleaseTarball({
+			tag: 'ui-v0.10.2',
+			cwd: dir,
+			tarball,
+			waits: true,
+			now: () => time,
+			pause: (ms) => {
+				time += ms;
+				return Promise.resolve();
+			},
+			lookup: () => Promise.resolve(time >= 130_000 ? expectedDigest : null),
+		});
+		assert.equal(state, 'present');
+		assert.equal(time, 130_000);
+	});
+
+	it('last registry state: an error after "not listed" names both', async () => {
+		let calls = 0;
+		await assert.rejects(
+			checkReleaseTarball({
+				tag: 'ui-v0.10.2',
+				cwd: dir,
+				tarball,
+				waits: true,
+				lookup: () => {
+					calls += 1;
+					return calls === 1
+						? Promise.resolve(null)
+						: Promise.reject(new Error('npm answered 503'));
+				},
+				pause: () => Promise.resolve(),
+			}),
+			/npm answered 503; last registry state: version not listed \(check 1\)/u,
+		);
+	});
+
 	it('time used up: stops within the post-publish deadline and never passes a zero timeout', async () => {
 		let waits = 0;
 		await assert.rejects(
@@ -242,9 +280,9 @@ describe('checkReleaseTarball', () => {
 					return Promise.resolve();
 				},
 			}),
-			/@sveltesentio\/ui@0\.10\.2 did not appear on npm after publish/u,
+			/@sveltesentio\/ui@0\.10\.2 did not appear on npm after publish; last registry state: version not listed \(check 60\)/u,
 		);
-		assert.equal(waits, 11);
+		assert.equal(waits, 59);
 
 		for (const answerMs of [5_000, 25_000, 30_000, 90_000]) {
 			let time = 0;
