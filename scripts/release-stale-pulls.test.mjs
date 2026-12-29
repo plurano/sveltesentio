@@ -113,7 +113,8 @@ function deleteRef(args, branches) {
 	assert.equal(fieldOf(args, 'repo'), REPO_ID);
 	assert.equal(fieldOf(args, 'after'), ZERO_SHA);
 	if (branches[name] !== fieldOf(args, 'before')) {
-		const detail = 'Something went wrong while executing your query';
+		const detail =
+			'Something went wrong while executing your query on 2026-12-29T15:21:22Z. Please include `B690` when reporting this issue.';
 		throw Object.assign(new Error('Command failed: gh api graphql'), {
 			status: 1,
 			stdout: JSON.stringify({ errors: [{ message: detail }] }),
@@ -305,7 +306,7 @@ describe('closeStaleReleasePulls', () => {
 		return { closed, lines, calls: fake.calls };
 	}
 
-	it('positive: comments naming the tag, closes the empty i18n pull and deletes its branch in order', () => {
+	it('positive: deletes the branch, closes the empty i18n pull and comments naming the tag, in order', () => {
 		const { closed, lines, calls } = runWith();
 		assert.equal(closed.length, 1);
 		assert.equal(closed[0].tag, 'i18n-v0.6.2');
@@ -477,6 +478,77 @@ describe('closeStaleReleasePulls', () => {
 		assert.deepEqual(fake.calls.filter(isMutation).map(isDelete), [true]);
 	});
 
+	const graphqlError = (message) =>
+		Object.assign(new Error(`Command failed: gh api graphql\ngh: ${message}`), {
+			status: 1,
+			stdout: JSON.stringify({ errors: [{ message }] }),
+			stderr: `gh: ${message}\n`,
+		});
+	const refused = graphqlError('Something went wrong while executing your query on 2026-12-29.');
+	const failures = [
+		['HTTP 500', httpServerError(), /HTTP 500/u],
+		['timeout', Object.assign(new Error('gh ETIMEDOUT'), { code: 'ETIMEDOUT' }), /ETIMEDOUT/u],
+		[
+			'timeout after a refusal text',
+			Object.assign(new Error('late ETIMEDOUT'), { code: 'ETIMEDOUT', stdout: refused.stdout }),
+			/late ETIMEDOUT/u,
+		],
+		[
+			'killed after a refusal text',
+			Object.assign(new Error('killed'), { signal: 'SIGTERM', stdout: refused.stdout }),
+			/killed/u,
+		],
+		['rate limit', graphqlError('API rate limit exceeded'), /rate limit exceeded/u],
+		[
+			'refusal next to another error',
+			Object.assign(new Error('two errors'), {
+				status: 1,
+				stdout: JSON.stringify({
+					errors: [...JSON.parse(refused.stdout).errors, { message: 'Forbidden' }],
+				}),
+			}),
+			/two errors/u,
+		],
+	];
+	for (const [state, branches] of [
+		['moved', { [I18N_BRANCH]: SHA_B }],
+		['absent', {}],
+	]) {
+		for (const [name, error, pattern] of failures) {
+			it(`deletion fails with ${name} and the branch ${state}: the error is not swallowed`, () => {
+				const fake = fakeGh({ branches: { ...branches } });
+				const gh = (args) => {
+					if (isDelete(args)) throw error;
+					return fake.gh(args);
+				};
+				const options = { repo: REPO, releaseBot: BOT, config: releaseConfig, log: () => {} };
+				assert.throws(() => closeStaleReleasePulls({ ...options, gh }), pattern);
+				assert.equal(fake.calls.some(isMutation), false);
+			});
+		}
+	}
+
+	for (const [step, failOn, mutations] of [
+		['close', (args) => args.includes('PATCH'), 2],
+		['comment', (args) => args.some((arg) => arg.endsWith('/comments')), 3],
+	]) {
+		it(`${step} fails after the deletion: the error names the branch, pull and tag`, () => {
+			const fake = fakeGh({ failOn });
+			const options = { repo: REPO, releaseBot: BOT, config: releaseConfig, log: () => {} };
+			assert.throws(
+				() => closeStaleReleasePulls({ ...options, gh: fake.gh }),
+				(error) => {
+					for (const part of [I18N_BRANCH, '#612', 'i18n-v0.6.2', 'HTTP 500']) {
+						assert.ok(error.message.includes(part), part);
+					}
+					assert.match(error.cause.message, /HTTP 500/u);
+					return true;
+				},
+			);
+			assert.equal(fake.calls.filter(isMutation).length, mutations);
+		});
+	}
+
 	it('missing repository id: fails before any change', () => {
 		const pull = makePull({ base: { ref: 'main' } });
 		assert.throws(
@@ -636,11 +708,16 @@ function onlyStep(steps, matches) {
 /** Whether a step runs this action. */
 const runsAction = (action) => (step) => String(step.uses ?? '').startsWith(`${action}@`);
 
-/** Whether each step runs after a failed release action, needs the token and hides no failure. */
+/**
+ * Whether each step runs after a failed release action, only when the step
+ * before it in the chain (the token first) succeeded, and hides no failure.
+ */
 function runAfterFailure(steps) {
+	const needs = ['app-token', ...steps.map((step) => step?.id)];
 	return steps.every(
-		(step) =>
-			step?.if === "${{ !cancelled() && steps.app-token.outcome == 'success' }}" &&
+		(step, index) =>
+			needs[index] !== undefined &&
+			step?.if === `\${{ !cancelled() && steps.${needs[index]}.outcome == 'success' }}` &&
 			!Object.hasOwn(step, 'continue-on-error'),
 	);
 }
@@ -738,6 +815,14 @@ describe('release-please.yml stale release pulls step', () => {
 		['cleanup skips or hides a failure', (steps) => delete steps.at(-1).if],
 		['cleanup skips or hides a failure', (_, find) => delete find('actions/checkout').if],
 		['cleanup skips or hides a failure', (_, find) => delete find('actions/setup-node').if],
+		['cleanup skips or hides a failure', (_, find) => delete find('actions/checkout').id],
+		['cleanup skips or hides a failure', (_, find) => delete find('actions/setup-node').id],
+		[
+			'cleanup skips or hides a failure',
+			(steps) => {
+				steps.at(-1).if = "${{ !cancelled() && steps.app-token.outcome == 'success' }}";
+			},
+		],
 		[
 			'cleanup skips or hides a failure',
 			(steps) => {

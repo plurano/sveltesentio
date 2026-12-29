@@ -15,6 +15,8 @@ export const MAX_PAGES = 10;
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 const ZERO_SHA = '0'.repeat(40);
+/** Start of the GraphQL error GitHub gives when `beforeOid` does not match. */
+const REFUSED_UPDATE = 'Something went wrong while executing your query';
 const DELETE_REF_MUTATION =
 	'mutation($repo: ID!, $name: GitRefname!, $before: GitObjectID!, $after: GitObjectID!) { ' +
 	'updateRefs(input: { repositoryId: $repo, refUpdates: ' +
@@ -144,6 +146,22 @@ function isNotFound(error) {
 	return hasNotFoundBody(error.stdout);
 }
 
+/**
+ * Whether GitHub answered the deletion with its refusal: one GraphQL error with
+ * this text and no HTTP error status. A timeout, a server error or any other
+ * GraphQL error is a failed request instead.
+ */
+function isRefusedUpdate(error) {
+	if (error === null || typeof error !== 'object') return false;
+	if (error.code !== undefined || Boolean(error.signal)) return false;
+	try {
+		const { errors } = JSON.parse(error.stdout);
+		return errors.length === 1 && errors[0].message.startsWith(REFUSED_UPDATE);
+	} catch {
+		return false;
+	}
+}
+
 /** Reads the target SHA of `refs/<subRef>`, returning null only on HTTP 404. */
 function readRefSha(gh, repo, subRef) {
 	const endpoint = `repos/${repo}/git/ref/${subRef}`;
@@ -219,14 +237,15 @@ function deleteBranchArgs(repositoryId, branch, headSha) {
 /**
  * Deletes the branch if it still points at the confirmed commit. GitHub checks
  * the commit and deletes in one step, so a concurrent push is never lost. Its
- * error does not name the reason; the branch is read again to tell a moved or
- * absent branch (false) from a failed request (rethrown).
+ * refusal does not name the reason, so the branch is read again: moved or absent
+ * gives false. Every other error is rethrown, whatever the branch looks like.
  */
 function deleteUnmovedBranch(gh, repo, { branch, headSha, repositoryId }) {
 	try {
 		gh(deleteBranchArgs(repositoryId, branch, headSha));
 		return true;
 	} catch (error) {
+		if (!isRefusedUpdate(error)) throw error;
 		if (readRefSha(gh, repo, `heads/${branch}`) === headSha) throw error;
 		return false;
 	}
@@ -234,13 +253,21 @@ function deleteUnmovedBranch(gh, repo, { branch, headSha, repositoryId }) {
 
 /**
  * Deletes the branch first: that closes the pull request, and a push that wins
- * the race leaves both untouched. The explicit close covers a delayed one.
+ * the race leaves both untouched. The explicit close covers a delayed one. No
+ * later run sees a closed pull request, so a failure here names what is missing.
  */
 function closeConfirmedPull(gh, repo, target) {
 	if (!deleteUnmovedBranch(gh, repo, target)) return false;
-	const { number, comment } = target;
-	gh(['api', '--method', 'PATCH', `repos/${repo}/pulls/${number}`, '-f', 'state=closed']);
-	gh(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${comment}`]);
+	const { number, branch, tag, comment } = target;
+	try {
+		gh(['api', '--method', 'PATCH', `repos/${repo}/pulls/${number}`, '-f', 'state=closed']);
+		gh(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${comment}`]);
+	} catch (error) {
+		throw new Error(
+			`Deleted ${branch}, but could not close pull request #${number} with a comment naming ${tag}: ${errorText(error)}`,
+			{ cause: error },
+		);
+	}
 	return true;
 }
 
