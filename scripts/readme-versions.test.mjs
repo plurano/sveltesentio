@@ -9,16 +9,34 @@ const root = new URL('../', import.meta.url);
 
 const release = /\bv?\d+\.\d+\.\d+\b/i;
 
+/**
+ * Source lines outside code blocks. Lines of a list or a quote are indented, so none opens a section.
+ * @param {string} source
+ */
+function proseOf(source) {
+	/** @type {string[]} */
+	const lines = [];
+	const pending = marked.lexer(source).map((token) => ({ token, indent: '' }));
+	while (pending.length > 0) {
+		const { token, indent } = /** @type {(typeof pending)[number]} */ (pending.shift());
+		// Code blocks are examples: a comment such as `## Setup` in one opens no section.
+		if (token.type === 'code') continue;
+		const inner =
+			token.type === 'list'
+				? token.items
+				: ['list_item', 'blockquote'].includes(token.type)
+					? token.tokens
+					: undefined;
+		if (inner) pending.unshift(...inner.map((child) => ({ token: child, indent: '  ' })));
+		else lines.push(...token.raw.split(/\r?\n/).map((line) => indent + line));
+	}
+	return lines;
+}
+
 /** @param {string} source */
 function versionClaims(source) {
 	let section = '';
-	// Code blocks are examples: a comment such as `## Setup` in one opens no section.
-	const prose = marked
-		.lexer(source)
-		.filter((token) => token.type !== 'code')
-		.map((token) => token.raw)
-		.join('');
-	return prose.split(/\r?\n/).filter((line) => {
+	return proseOf(source).filter((line) => {
 		const heading = /^##\s+(.+)/.exec(line);
 		if (heading) {
 			section = heading[1].trim().toLowerCase();
@@ -52,6 +70,7 @@ function brokenPaths(source, base) {
 		if (token.type === 'link' || token.type === 'image') targets.push(token.href);
 	});
 	return targets.filter((target) => {
+		if (target === '') return true;
 		if (/^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(target)) return false;
 		const url = target.startsWith('/') ? new URL(`.${target}`, root) : new URL(target, base);
 		return !url.href.startsWith(root.href) || !existsSync(url);
@@ -80,6 +99,8 @@ test('a link or image to a missing path is found in every Markdown spelling', ()
 		['[a][ref]\n\n[ref]: docs/missing.md', 'docs/missing.md'],
 		['| a |\n| - |\n| [a](docs/missing.md) |', 'docs/missing.md'],
 		['[outside](../)', '../'],
+		['[a]()', ''],
+		['![a]()', ''],
 	]) {
 		assert.deepEqual(brokenPaths(source, base), [target], source);
 	}
@@ -138,6 +159,19 @@ test('versioned headings cannot hide stale status claims', () => {
 	assert.deepEqual(versionClaims('## Status\n\n```sh\n## Setup 1.2.3\n```\n\nShipped v1.2.2'), [
 		'Shipped v1.2.2',
 	]);
+});
+
+test('code inside a list or a quote is an example, the text around it is not', () => {
+	for (const [open, rest] of [
+		['- ', '  '],
+		['> ', '> '],
+		['- - ', '    '],
+	]) {
+		const block = ['Run:', '', '```sh', '## Setup 1.2.3', '```'];
+		const nested = block.map((line, index) => (index === 0 ? open : rest) + line).join('\n');
+		assert.deepEqual(versionClaims(`## Status\n\n${nested}\n\nShipped v1.2.2`), ['Shipped v1.2.2']);
+		assert.equal(versionClaims(`## Status\n\n${open}Shipped v1.2.2`).length, 1);
+	}
 });
 
 test('both spellings of license permit release history', () => {
