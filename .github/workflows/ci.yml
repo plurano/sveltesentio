@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # ready_for_review: the merge train marks a held draft ready to start its checks.
+    types: [opened, synchronize, reopened, ready_for_review]
   # The merge queue waits for the required checks on this event. It runs every package;
   # CI Gate names the pull request only jobs it skips.
   merge_group:
