@@ -64,12 +64,26 @@ function versionClaims(source) {
 }
 
 /**
- * Addresses in a `srcset`. A comma ends a candidate only after its address, so one inside stays.
+ * An address as the URL standard reads it: spaces and control characters around it, and tabs and
+ * line breaks inside it, do not count. Any other space, such as a no-break space, is part of it.
+ * @param {string} text
+ */
+function addressOf(text) {
+	const kept = [...text].map((character) => (character <= ' ' ? ' ' : character)).join('');
+	const start = kept.length - kept.replace(/^ +/, '').length;
+	return text.slice(start, kept.replace(/ +$/, '').length).replace(/[\t\n\r]/g, '');
+}
+
+/**
+ * Addresses in a `srcset`, split as the HTML standard does: at ASCII spaces, and at a comma only
+ * after an address and outside parentheses.
  * @param {string} srcset
  */
 function srcsetTargets(srcset) {
-	const candidates = srcset.match(/[^\s,](?:\S*[^\s,])?(?:\s[^,]*)?/g) ?? [''];
-	return candidates.map((candidate) => candidate.split(/\s/)[0]);
+	const candidate =
+		/[^\t\n\f\r ,](?:[^\t\n\f\r ]*[^\t\n\f\r ,])?(?:[\t\n\f\r ](?:[^,(]|\([^)]*(?:\)|$))*)?/g;
+	const candidates = srcset.match(candidate) ?? [''];
+	return candidates.map((text) => text.split(/[\t\n\f\r ]/)[0]);
 }
 
 /**
@@ -80,10 +94,10 @@ function srcsetTargets(srcset) {
 function brokenPaths(source, base) {
 	const page = JSDOM.fragment(marked.parse(source, { async: false }));
 	const targets = [...page.querySelectorAll('[href], [src], [srcset]')].flatMap((element) => [
-		...['href', 'src'].flatMap((name) => element.getAttribute(name)?.trim() ?? []),
+		...['href', 'src'].flatMap((name) => element.getAttribute(name) ?? []),
 		...(element.hasAttribute('srcset') ? srcsetTargets(element.getAttribute('srcset')) : []),
 	]);
-	return targets.filter((target) => {
+	return targets.map(addressOf).filter((target) => {
 		if (target === '' || /^file:/i.test(target)) return true;
 		if (/^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(target)) return false;
 		const url = target.startsWith('/') ? new URL(`.${target}`, root) : new URL(target, base);
@@ -125,6 +139,11 @@ test('a link or image to a missing path is found in Markdown and in HTML', () =>
 		['<img srcset="LICENSE, docs/missing.png" alt="a">', 'docs/missing.png'],
 		['<img srcset="https://example.org/a?w=1,2 1x, docs/b,c.png 2x" alt="a">', 'docs/b,c.png'],
 		['[a](file:///LICENSE)', 'file:///LICENSE'],
+		['<a href="fi&#10;le:LICENSE">a</a>', 'file:LICENSE'],
+		['<a href="&#1;file:LICENSE">a</a>', 'file:LICENSE'],
+		['<a href="LICENSE&#160;">a</a>', 'LICENSE\u00a0'],
+		['<img srcset="LICENSE&#160;1x" alt="a">', 'LICENSE\u00a01x'],
+		['<img srcset="LICENSE a(1,2), docs/missing.png 2x" alt="a">', 'docs/missing.png'],
 	]) {
 		assert.deepEqual(brokenPaths(source, base), [target], source);
 	}
@@ -136,6 +155,7 @@ test('existing paths, web addresses, anchors and code are not refused', () => {
 		'[a](<../../LICENSE>) [b](/LICENSE) [c](../../docs/) [d](package.json#L1)',
 		'[a](https://example.org/x) [b](<https://example.org/x>) [c](//example.org/x)',
 		'<a href=" https://example.org ">a</a>',
+		'<a href="&#10;/LICENSE">a</a> <a href="ht&#9;tps://example.org">a</a>',
 		'<img srcset="https://example.org/image?w=100,200 1x" alt="a">',
 		'<img srcset="https://example.org/a 1x, https://example.org/b 2x" alt="a">',
 		'[a](#top) [b](mailto:a@example.org)',
