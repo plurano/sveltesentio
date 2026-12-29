@@ -4,7 +4,7 @@
 
 ## Status
 
-**Shipped (v0.2.0).** Locked through [ADR-0039](../../docs/adr/0039-y-websocket-createYjsStore.md).
+For the collaboration model, see [ADR-0039](../../docs/adr/0039-y-websocket-createYjsStore.md).
 
 ## Surface
 

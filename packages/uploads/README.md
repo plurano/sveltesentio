@@ -4,7 +4,7 @@
 
 ## Status
 
-✅ v0.2.0 — transport-agnostic `validateUpload` (magic-byte sniff via `file-type`,
+The package exports transport-agnostic `validateUpload` (magic-byte sniff via `file-type`,
 never trusts `File.type`) + `detectFileType`, and `stripExif` (destructive
 canvas re-encode) + `readExif`. **No tus dependency** in the validate/strip path
 (`./validate`, `./exif` sub-exports), so a downstream with no tus server can

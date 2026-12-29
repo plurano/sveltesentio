@@ -6,7 +6,7 @@ Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable S
 
 ## Status
 
-v0.6.0 — crypto primitives (PKCE, CSRF HMAC, `__Host-*` cookies, permissions) plus
+The package combines cryptographic primitives (PKCE, CSRF HMAC, `__Host-*` cookies, permissions) with
 framework-agnostic OIDC orchestration: authorization-URL builder, PKCE code exchange,
 a `handleCsrf()` SvelteKit hook, typed MFA error narrowing, and passkey wrappers.
 The MFA Svelte components (`<MfaChallenge>` / `<MfaEnroll>`) and the `usePermissions()`
