@@ -63,6 +63,8 @@ const RULE_SETTINGS = new Set([
 	'description',
 	'enabled',
 	'groupName',
+	// Delays an update; the branch it goes to stays the same.
+	'minimumReleaseAge',
 	'minimumReleaseAgeBehaviour',
 	'semanticCommitType',
 ]);

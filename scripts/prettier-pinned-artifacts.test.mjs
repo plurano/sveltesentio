@@ -38,17 +38,58 @@ const REPO_FORMATTED_FILES = [
 const RECORDED_MANAGED = Object.freeze([
 	'.agents/agents/repo-auditor.md',
 	'.agents/agents/repo-gatekeeper.md',
+	'.codex/rules.md',
+	'.config/agent/checkpoint.json',
 	'.config/agent/hooks/block_evasion.py',
 	'.config/labels.yaml',
+	'.config/lefthook/engine.sh',
+	'.config/lefthook/python.sh',
+	'.config/lefthook/scripts/checkpoint.py',
+	'.config/lefthook/scripts/checkpoint_base.py',
+	'.config/lefthook/scripts/checkpoint_landed.py',
+	'.config/lefthook/scripts/checkpoint_policy.py',
+	'.config/lefthook/scripts/checkpoint_publication.py',
+	'.config/lefthook/scripts/checkpoint_tree.py',
+	'.config/lefthook/scripts/common.py',
+	'.config/lefthook/scripts/common_gitenv.py',
+	'.config/lefthook/scripts/common_process.py',
+	'.config/lefthook/scripts/common_session.py',
+	'.config/lefthook/scripts/common_tools.py',
+	'.config/praetor/engine.mk',
+	'.config/reuse/requirements.txt',
+	'.cursor/rules/hiss-invariants.mdc',
+	'.devcontainer/Dockerfile.praetor',
 	'.devcontainer/devcontainer.json',
+	'.fleet/run.json',
+	'.fleet/settings.json',
+	'.gemini/GEMINI.md',
+	'.gitattributes',
+	'.github/copilot-instructions.md',
 	'.github/rulesets/main.json',
 	'.github/workflows/praetor-docs.yml',
+	'.github/workflows/reuse.yml',
+	'.gitignore',
+	'.helix/config.toml',
+	'.helix/languages.toml',
+	'.idea/inspectionProfiles/standards.xml',
 	'.paperclip/harness.json',
+	'.paperclip/rules.md',
 	'.standards-baseline.json',
 	'.standards.lock',
 	'.standards.yaml',
+	'.vscode/extensions.json',
+	'.vscode/settings.json',
+	'.vscode/tasks.json',
+	'.windsurfrules',
+	'.zed/settings.json',
+	'.zed/tasks.json',
 	'AGENTS.md',
+	'AGENTS.readonly.md',
+	'CLAUDE.md',
+	'Makefile',
 	'lefthook.yml',
+	'lua/standards.lua',
+	'standards.sublime-project',
 	'tools/figures/README.md',
 	'tools/figures/astro.mjs',
 	'tools/figures/build.mjs',
@@ -57,6 +98,7 @@ const RECORDED_MANAGED = Object.freeze([
 	'tools/figures/eslint.figures.mjs',
 	'tools/figures/figures.css',
 	'tools/figures/mkdocs_hook.py',
+	'tools/figures/player.lock.json',
 	'tools/figures/serve.mjs',
 	'tools/figures/third_party/interfig/VENDOR.md',
 	'tools/figures/third_party/interfig/upstream/LICENSE',
@@ -91,13 +133,35 @@ function parseManagedBlock(ignoreText) {
 }
 
 /**
+ * Turns a managed-block pattern into the paths it covers: the tracked files under a
+ * directory or matching a `*` name, or one probe path when none is tracked.
+ * @param {string} pattern
+ * @param {string[]} tracked
+ * @returns {string[]}
+ */
+function pathsOfPattern(pattern, tracked) {
+	const rooted = pattern.replace(/^\//, '');
+	if (!rooted.endsWith('/') && !rooted.includes('*')) return [rooted];
+	const source = rooted
+		.split('*')
+		.map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+		.join('[^/]*');
+	const matcher = new RegExp(rooted.endsWith('/') ? `^${source}` : `^${source}$`);
+	const found = tracked.filter((file) => matcher.test(file));
+	if (found.length > 0) return found;
+	return [rooted.endsWith('/') ? `${rooted}probe.md` : rooted.replaceAll('*', 'probe')];
+}
+
+/**
  * Discovers every pinned artifact path grouped by its discovery class.
  * @returns {Record<string, string[]>}
  */
 function discoverPinnedClasses() {
 	const ignoreText = readFileSync(join(root, '.prettierignore'), 'utf8');
 	const allTracked = trackedFiles(root);
-	const managed = parseManagedBlock(ignoreText);
+	const managed = parseManagedBlock(ignoreText).flatMap((pattern) =>
+		pathsOfPattern(pattern, allTracked),
+	);
 	const recorded = [...RECORDED_MANAGED];
 	const projection = allTracked.filter((file) =>
 		PROJECTION_LINE.test(readFileSync(join(root, file), 'utf8')),
@@ -152,6 +216,21 @@ describe('parseManagedBlock', () => {
 		assert.throws(() => parseManagedBlock(`${begin}\na.md\n`), /missing # END/);
 		assert.throws(() => parseManagedBlock(`${end}\na.md\n${begin}\n`), /precedes # BEGIN/);
 		assert.throws(() => parseManagedBlock(`${begin}\n# comment\n\n${end}\n`), /is empty/);
+	});
+});
+
+describe('pathsOfPattern', () => {
+	const tracked = ['a/b/one.md', 'a/b/c/two.md', 'a/src-1.b64', 'a/src-1.b64x', 'x.md'];
+
+	it('covers the tracked files under a rooted directory or a star name', () => {
+		assert.deepEqual(pathsOfPattern('/a/b/', tracked), ['a/b/one.md', 'a/b/c/two.md']);
+		assert.deepEqual(pathsOfPattern('/a/src-*.b64', tracked), ['a/src-1.b64']);
+		assert.deepEqual(pathsOfPattern('/x.md', tracked), ['x.md']);
+	});
+
+	it('keeps a pattern that matches no tracked file checkable', () => {
+		assert.deepEqual(pathsOfPattern('/none/', tracked), ['none/probe.md']);
+		assert.deepEqual(pathsOfPattern('/a/none-*.b64', tracked), ['a/none-probe.b64']);
 	});
 });
 
