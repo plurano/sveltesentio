@@ -48,7 +48,7 @@ for a store in a component and the raw helper everywhere else.
 | `@sveltesentio/collab/presence-store` | `createPresenceStore` — the rune-backed counterpart to `./awareness`                                                 |
 | `@sveltesentio/collab/provider`       | `connectProvider`, `resolveAuthParams` — provider connection and auth binding                                        |
 
-## Awareness / presence (v0.2.0)
+## Awareness / presence
 
 Typed helpers over a `y-protocols/awareness` Awareness instance. `y-protocols`
 is an **optional** peer — the helpers are written against a structural

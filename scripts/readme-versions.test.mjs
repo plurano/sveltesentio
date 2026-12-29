@@ -10,13 +10,20 @@ function versionClaims(source) {
 	let section = '';
 	return source.split(/\r?\n/).filter((line) => {
 		const heading = /^##\s+(.+)/.exec(line);
-		if (heading) section = heading[1].trim().toLowerCase();
+		if (heading) {
+			section = heading[1].trim().toLowerCase();
+			if (/^status\b/.test(section)) section = 'status';
+		}
 		if (!release.test(line)) return false;
+		if (/^#{2,6}\s/.test(line)) return true;
 		if (/^(?:the )?packages$/.test(section)) {
 			return line.includes('@sveltesentio/') && line.includes('|');
 		}
 		if (section === 'status') return true;
-		if (/^\s*\|/.test(line) && !['usage', 'licence', 'compatibility'].includes(section)) {
+		if (
+			/^\s*\|/.test(line) &&
+			!['usage', 'licence', 'license', 'compatibility'].includes(section)
+		) {
 			return /\b(?:landed|shipped|released)\s+\(?v?\d+\.\d+\.\d+\b/i.test(line);
 		}
 		// The opening summary may also mention a minimum tool version.
@@ -54,4 +61,19 @@ test('rejects hand-written releases and preserves compatibility and licence hist
 		),
 		[],
 	);
+});
+
+test('versioned headings cannot hide stale status claims', () => {
+	assert.deepEqual(versionClaims('## Status (v1.2.3)\nShipped v1.2.2'), [
+		'## Status (v1.2.3)',
+		'Shipped v1.2.2',
+	]);
+	assert.equal(versionClaims('## Orchestration surface (v0.6.0)').length, 1);
+	assert.equal(versionClaims('## Usage\n### Adapters (v0.6.0)').length, 1);
+});
+
+test('both spellings of license permit release history', () => {
+	for (const section of ['License', 'Licence']) {
+		assert.deepEqual(versionClaims(`## ${section}\n| First release | Released 0.2.0 |`), []);
+	}
 });

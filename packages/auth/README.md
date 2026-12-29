@@ -42,7 +42,7 @@ The framework never branches on the copy strings — the typed `AuthErrorState.k
 is the source of truth (ADR-0036), so translating or replacing the copy cannot
 change a security decision.
 
-## Orchestration surface (v0.6.0)
+## Orchestration surface
 
 ```ts
 import {
