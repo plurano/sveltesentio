@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
 import { marked } from 'marked';
 
 const root = new URL('../', import.meta.url);
@@ -11,6 +12,7 @@ const release = /\bv?\d+\.\d+\.\d+\b/i;
 
 /**
  * Source lines outside code blocks. Lines of a list or a quote are indented, so none opens a section.
+ * A heading becomes one `## text` line, whichever way it is written.
  * @param {string} source
  */
 function proseOf(source) {
@@ -27,7 +29,9 @@ function proseOf(source) {
 				: ['list_item', 'blockquote'].includes(token.type)
 					? token.tokens
 					: undefined;
-		if (inner) pending.unshift(...inner.map((child) => ({ token: child, indent: '  ' })));
+		if (token.type === 'heading') {
+			lines.push(`${indent}${'#'.repeat(token.depth)} ${token.text.replace(/\s*\n\s*/g, ' ')}`);
+		} else if (inner) pending.unshift(...inner.map((child) => ({ token: child, indent: '  ' })));
 		else lines.push(...token.raw.split(/\r?\n/).map((line) => indent + line));
 	}
 	return lines;
@@ -61,14 +65,17 @@ function versionClaims(source) {
 
 /**
  * Targets of links and images that name no path inside the repository. `/x` starts at its root.
+ * The rendered page is read, so Markdown and HTML count alike and character references are decoded.
  * @param {string} source @param {URL} base
  */
 function brokenPaths(source, base) {
-	/** @type {string[]} */
-	const targets = [];
-	marked.walkTokens(marked.lexer(source), (token) => {
-		if (token.type === 'link' || token.type === 'image') targets.push(token.href);
-	});
+	const page = JSDOM.fragment(marked.parse(source, { async: false }));
+	const targets = [...page.querySelectorAll('[href], [src], [srcset]')].flatMap((element) => [
+		...['href', 'src'].flatMap((name) => element.getAttribute(name) ?? []),
+		...(element.getAttribute('srcset') ?? '')
+			.split(',')
+			.flatMap((candidate) => candidate.trim().split(/\s+/)[0] || []),
+	]);
 	return targets.filter((target) => {
 		if (target === '') return true;
 		if (/^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(target)) return false;
@@ -87,18 +94,22 @@ test('links to repository paths name paths that exist', () => {
 	assert.deepEqual(broken, []);
 });
 
-test('a link or image to a missing path is found in every Markdown spelling', () => {
+test('a link or image to a missing path is found in Markdown and in HTML', () => {
 	const base = new URL('../README.md', import.meta.url);
 	for (const [source, target] of [
 		['[a](docs/missing.md#part)', 'docs/missing.md#part'],
 		['[a]( docs/missing.md "title")', 'docs/missing.md'],
-		['[a](<docs/my file.md>)', 'docs/my file.md'],
+		['[a](<docs/my file.md>)', 'docs/my%20file.md'],
 		['[a](docs/missing(1).md)', 'docs/missing(1).md'],
 		['[a](/docs/missing.md)', '/docs/missing.md'],
 		['![a](docs/missing.png)', 'docs/missing.png'],
 		['[a][ref]\n\n[ref]: docs/missing.md', 'docs/missing.md'],
 		['| a |\n| - |\n| [a](docs/missing.md) |', 'docs/missing.md'],
 		['[outside](../)', '../'],
+		['<div>\n  <img src="docs/missing.svg" alt="a" />\n</div>', 'docs/missing.svg'],
+		["text <a href='docs/missing.md'>a</a>", 'docs/missing.md'],
+		['<source srcset="LICENSE 1x, docs/missing.png 2x">', 'docs/missing.png'],
+		['[a](docs/a&amp;b.md)', 'docs/a&b.md'],
 		['[a]()', ''],
 		['![a]()', ''],
 	]) {
@@ -112,7 +123,9 @@ test('existing paths, web addresses, anchors and code are not refused', () => {
 		'[a](<../../LICENSE>) [b](/LICENSE) [c](../../docs/) [d](package.json#L1)',
 		'[a](https://example.org/x) [b](<https://example.org/x>) [c](//example.org/x)',
 		'[a](#top) [b](mailto:a@example.org)',
-		'`[a](docs/missing.md)`',
+		'`[a](docs/missing.md)` `<a href="docs/missing.md">`',
+		'<!-- <img src="docs/missing.svg"> -->',
+		'[a](../../LICENSE?a=1&amp;b=2) [b](../../&#76;ICENSE)',
 		'```ts\nhandlers[kind](event);\n```',
 	]) {
 		assert.deepEqual(brokenPaths(source, base), [], source);
@@ -158,6 +171,8 @@ test('versioned headings cannot hide stale status claims', () => {
 	assert.equal(versionClaims('## Usage\n\n> ### Adapters (v0.6.0)').length, 1);
 	assert.equal(versionClaims('## Usage\n\n- ### Adapters (v0.6.0)').length, 1);
 	assert.equal(versionClaims('## Licence (v0.6.0)').length, 1);
+	assert.deepEqual(versionClaims('## Usage\n\nAdapters v1.2.3\n---'), ['## Adapters v1.2.3']);
+	assert.deepEqual(versionClaims('Status\n---\n\nShipped v1.2.2'), ['Shipped v1.2.2']);
 	assert.deepEqual(versionClaims('## Status\n\n```sh\n## Setup 1.2.3\n```\n\nShipped v1.2.2'), [
 		'Shipped v1.2.2',
 	]);
@@ -180,5 +195,6 @@ test('both spellings of license permit release history', () => {
 	for (const section of ['License', 'Licence']) {
 		assert.deepEqual(versionClaims(`## ${section}\n| First release | Released 0.2.0 |`), []);
 		assert.deepEqual(versionClaims(`## ${section}\n### Releases up to 0.6.0`), []);
+		assert.deepEqual(versionClaims(`## ${section} ##\n### First release 1.2.3`), []);
 	}
 });

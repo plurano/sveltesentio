@@ -361,6 +361,9 @@ importers:
       eslint-plugin-svelte:
         specifier: catalog:sveltesentio
         version: 3.24.1(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))(svelte@5.63.0(@typescript-eslint/types@8.77.0))
+      jsdom:
+        specifier: catalog:sveltesentio
+        version: 31.3.0
       marked:
         specifier: 18.4.4
         version: 18.4.4
