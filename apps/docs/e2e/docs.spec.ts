@@ -64,6 +64,7 @@ test.describe('apps/docs e2e', () => {
 		expect(response?.status()).toBe(404);
 
 		await expect(page.locator('h1')).toContainText('404');
+		await expect(page.locator('main').getByText('Not Found', { exact: true })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Back to overview' })).toBeVisible();
 	});
 
