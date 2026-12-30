@@ -12,10 +12,12 @@ import { pathToFileURL } from 'node:url';
 
 import { npmView, releaseOfTag, TIMEOUT_MS } from './release-tag-check.mjs';
 
-export const LAG_ATTEMPTS = 12;
+export const LAG_ATTEMPTS = 60;
 export const LAG_MS = 10_000;
 // Shared across all post-publish lookups so slow answers cannot overrun the job.
-export const LAG_LIMIT_MS = 120_000;
+// npm recorded media 0.7.1 127 s after signing, and its edge cache may serve the
+// older package document for 300 s more; ten minutes leaves room above both.
+export const LAG_LIMIT_MS = 600_000;
 const SHA512_INTEGRITY = /^sha512-[A-Za-z0-9+/]+=*$/u;
 
 /** Computes the npm subresource integrity string (`sha512-<base64>`) of a tarball. */
@@ -50,6 +52,7 @@ function verifyIntegrity(spec, actual, expected) {
 
 async function waitForPublishedIntegrity(spec, expected, { lookup, pause, now, deadline }) {
 	let cause = new Error('the time to wait is used up');
+	let seen = 'no answer yet';
 	for (let attempt = 1; attempt <= LAG_ATTEMPTS; attempt += 1) {
 		// Read the clock once: a timeout of 0 would mean no timeout at all.
 		const left = deadline - now();
@@ -58,6 +61,7 @@ async function waitForPublishedIntegrity(spec, expected, { lookup, pause, now, d
 		try {
 			actual = await lookup(spec, Math.min(TIMEOUT_MS, left));
 			cause = undefined;
+			if (actual === null) seen = `version not listed (check ${attempt})`;
 		} catch (error) {
 			cause = error;
 		}
@@ -66,9 +70,12 @@ async function waitForPublishedIntegrity(spec, expected, { lookup, pause, now, d
 		await pause(LAG_MS);
 	}
 	if (cause !== undefined) {
-		throw new Error(`npm could not be asked for ${spec}: ${cause.message}`, { cause });
+		throw new Error(
+			`npm could not be asked for ${spec}: ${cause.message}; last registry state: ${seen}`,
+			{ cause },
+		);
 	}
-	throw new Error(`${spec} did not appear on npm after publish`);
+	throw new Error(`${spec} did not appear on npm after publish; last registry state: ${seen}`);
 }
 
 /**
