@@ -228,23 +228,25 @@ describe('checkReleaseTarball', () => {
 		assert.equal(waits, 3);
 	});
 
-	it('late listing: passes when npm lists the version 130 s after publish', async () => {
-		let time = 0;
-		const state = await checkReleaseTarball({
-			tag: 'ui-v0.10.2',
-			cwd: dir,
-			tarball,
-			waits: true,
-			now: () => time,
-			pause: (ms) => {
-				time += ms;
-				return Promise.resolve();
-			},
-			lookup: () => Promise.resolve(time >= 130_000 ? expectedDigest : null),
+	for (const listedAt of [130_000, 590_000]) {
+		it(`late listing: passes when npm lists the version ${listedAt / 1000} s after publish`, async () => {
+			let time = 0;
+			const state = await checkReleaseTarball({
+				tag: 'ui-v0.10.2',
+				cwd: dir,
+				tarball,
+				waits: true,
+				now: () => time,
+				pause: (ms) => {
+					time += ms;
+					return Promise.resolve();
+				},
+				lookup: () => Promise.resolve(time >= listedAt ? expectedDigest : null),
+			});
+			assert.equal(state, 'present');
+			assert.equal(time, listedAt);
 		});
-		assert.equal(state, 'present');
-		assert.equal(time, 130_000);
-	});
+	}
 
 	it('last registry state: an error after "not listed" names both', async () => {
 		let calls = 0;
