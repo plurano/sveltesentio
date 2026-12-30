@@ -32,6 +32,12 @@ export interface EmblaOptionsLike {
 	readonly breakpoints: Readonly<Record<string, { readonly duration: number }>>;
 }
 
+/** Parameter accepted by the optional Embla 8 Svelte action. */
+export interface EmblaParameterLike {
+	readonly options: EmblaOptionsLike;
+	readonly plugins: [];
+}
+
 export interface CarouselOptionsInput {
 	/** Wrap from last slide to first. Default `false`. */
 	readonly loop?: boolean | undefined;
