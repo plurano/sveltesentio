@@ -1,7 +1,7 @@
 // Closes empty release pull requests left behind when a release pull request
 // merges after an overlapping release-please run already read the older tags.
-// Runs at the end of the serialized release-please job on main so the merge's
-// own run cleans up any empty duplicate pull request whose tag now exists.
+// Runs at the end of the serialized release-please job on main, so the next run
+// after the merge cleans up any empty duplicate whose tag now exists.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,6 +13,9 @@ export const MAX_PAGES = 10;
 // A page of 100 pull requests is about 2 MB and grows with the bodies; the
 // Node.js default of 1 MiB would fail the job on a busy repository.
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+// GitHub closes a pull request shortly after its branch is deleted.
+export const CLOSE_CHECKS = 6;
+export const CLOSE_PAUSE_MS = 5000;
 
 const ZERO_SHA = '0'.repeat(40);
 const DELETE_REF_MUTATION =
@@ -33,6 +36,11 @@ export function runGh(args, timeout = TIMEOUT_MS) {
 		timeout,
 		maxBuffer: MAX_OUTPUT_BYTES,
 	});
+}
+
+/** Blocks for `ms`: every `gh` call here is synchronous as well. */
+function sleep(ms) {
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 function validRepo(repo) {
@@ -216,14 +224,26 @@ function deleteBranchArgs(repositoryId, branch, headSha) {
 	return ['api', 'graphql', ...flags];
 }
 
+/** Waits, within a fixed number of reads, until GitHub reports the pull request closed. */
+function waitUntilClosed({ gh, pause }, repo, number) {
+	for (let check = 1; check <= CLOSE_CHECKS; check += 1) {
+		if (readPull(gh, repo, number).state === 'closed') return;
+		if (check < CLOSE_CHECKS) pause(CLOSE_PAUSE_MS);
+	}
+	throw new Error(`the pull request is still open after ${CLOSE_CHECKS} checks`);
+}
+
 /**
- * Deletes the branch first, and only from the confirmed commit: that closes the
- * pull request, and a push that wins the race leaves both untouched. GitHub
- * answers a refused deletion and its own timeouts with the same text, so every
- * failed deletion is an error. The explicit close covers a delayed one. No later
- * run sees a closed pull request, so a failure here names what is missing.
+ * Deletes the branch, and only from the confirmed commit: GitHub then closes the
+ * pull request, and a push that wins the race leaves both untouched. A close
+ * request of our own could not name a commit, so it could close a pull request
+ * that somebody restored and changed meanwhile. GitHub answers a refused
+ * deletion and its own timeouts with the same text, so every failed deletion is
+ * an error. No later run sees a closed pull request, so a failure here names
+ * what is missing.
  */
-function closeConfirmedPull(gh, repo, target) {
+function closeConfirmedPull(runtime, target) {
+	const { gh, repo } = runtime;
 	const { number, branch, headSha, tag, comment, repositoryId } = target;
 	try {
 		gh(deleteBranchArgs(repositoryId, branch, headSha));
@@ -234,11 +254,11 @@ function closeConfirmedPull(gh, repo, target) {
 		);
 	}
 	try {
-		gh(['api', '--method', 'PATCH', `repos/${repo}/pulls/${number}`, '-f', 'state=closed']);
+		waitUntilClosed(runtime, repo, number);
 		gh(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${comment}`]);
 	} catch (error) {
 		throw new Error(
-			`Deleted ${branch}, but could not close pull request #${number} with a comment naming ${tag}: ${errorText(error)}`,
+			`Deleted ${branch}, but could not confirm that pull request #${number} is closed and has a comment naming ${tag}: ${errorText(error)}`,
 			{ cause: error },
 		);
 	}
@@ -249,7 +269,8 @@ function isSameTarget(a, b) {
 	return a.headSha === b.headSha && a.branch === b.branch && a.tag === b.tag;
 }
 
-function processCandidatePull(gh, item, context) {
+function processCandidatePull(runtime, item, context) {
+	const { gh } = runtime;
 	const listed = matchReleasePull(item, context);
 	if (listed === null) return null;
 	const first = readPull(gh, context.repo, listed.number);
@@ -261,7 +282,7 @@ function processCandidatePull(gh, item, context) {
 	const second = readPull(gh, context.repo, decision.number);
 	const confirmed = decideStalePull(second, { ...context, tagExists });
 	if (confirmed === null || !isSameTarget(confirmed, decision)) return null;
-	closeConfirmedPull(gh, context.repo, { ...confirmed, repositoryId: repositoryIdOf(second) });
+	closeConfirmedPull(runtime, { ...confirmed, repositoryId: repositoryIdOf(second) });
 	return confirmed;
 }
 
@@ -282,6 +303,7 @@ function resolveRuntime(options) {
 		repo: options.repo ?? process.env.GITHUB_REPOSITORY,
 		releaseBot: options.releaseBot ?? process.env.RELEASE_BOT,
 		gh: options.gh ?? runGh,
+		pause: options.pause ?? sleep,
 		log: options.log ?? console.log,
 		maxPages: options.maxPages ?? MAX_PAGES,
 		perPage: options.perPage ?? PER_PAGE,
@@ -308,7 +330,7 @@ export function closeStaleReleasePulls(options = {}) {
 	const maxPulls = runtime.maxPages * runtime.perPage;
 	const closed = [];
 	for (let index = 0; index < pulls.length && index < maxPulls; index += 1) {
-		const outcome = processCandidatePull(runtime.gh, pulls[index], context);
+		const outcome = processCandidatePull(runtime, pulls[index], context);
 		if (outcome !== null) {
 			closed.push(outcome);
 			runtime.log(formatClosedLine(outcome));

@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 
 import {
+	CLOSE_CHECKS,
+	CLOSE_PAUSE_MS,
 	MAX_OUTPUT_BYTES,
 	MAX_PAGES,
 	PER_PAGE,
@@ -131,16 +133,31 @@ function fakeGh({
 	pulls = { 612: [makePull(), makePull()] },
 	tags = { 'i18n-v0.6.2': TAG_SHA },
 	branches = { [I18N_BRANCH]: SHA_A },
+	openReads = 0,
+	restored,
 	failOn,
 } = {}) {
 	const calls = [];
+	const deleted = new Set();
+	let readsAfterDelete = 0;
+	/** GitHub closes the pull request of a deleted branch after `openReads` more reads. */
+	const afterDelete = (pull) => {
+		if (!deleted.has(pull.head.ref)) return pull;
+		readsAfterDelete += 1;
+		if (restored !== undefined) return restored;
+		return readsAfterDelete > openReads ? { ...pull, state: 'closed' } : pull;
+	};
 	const pullReads = new Map();
 	const gh = (args) => {
 		const joined = args.join(' ');
 		calls.push(args);
 		if (failOn && failOn(args, calls.length)) throw httpServerError();
 
-		if (isDelete(args)) return deleteRef(args, branches);
+		if (isDelete(args)) {
+			const answer = deleteRef(args, branches);
+			deleted.add(fieldOf(args, 'name').replace('refs/heads/', ''));
+			return answer;
+		}
 
 		const endpoint = args.find((arg) => arg.startsWith(`repos/${REPO}/`));
 		if (endpoint === undefined) throw new Error(`Unexpected gh call: ${joined}`);
@@ -154,9 +171,6 @@ function fakeGh({
 			return JSON.stringify(pages[pageIndex] ?? []);
 		}
 
-		if (args.includes('PATCH')) {
-			return JSON.stringify({ state: 'closed' });
-		}
 		if (endpoint.endsWith('/comments')) {
 			return JSON.stringify({ id: 1 });
 		}
@@ -168,7 +182,7 @@ function fakeGh({
 			if (!queue || queue.length === 0) throw httpNotFound();
 			const count = pullReads.get(number) ?? 0;
 			pullReads.set(number, count + 1);
-			return JSON.stringify(queue[Math.min(count, queue.length - 1)]);
+			return JSON.stringify(afterDelete(queue[Math.min(count, queue.length - 1)]));
 		}
 
 		const ref = refResponse(endpoint, { tags, heads: branches });
@@ -327,7 +341,7 @@ describe('closeStaleReleasePulls', () => {
 			['api', `repos/${REPO}/git/ref/tags/i18n-v0.6.2`],
 			['api', `repos/${REPO}/pulls/612`],
 			deletion,
-			['api', '--method', 'PATCH', `repos/${REPO}/pulls/612`, '-f', 'state=closed'],
+			['api', `repos/${REPO}/pulls/612`],
 			[
 				'api',
 				`repos/${REPO}/issues/612/comments`,
@@ -482,7 +496,7 @@ describe('closeStaleReleasePulls', () => {
 				assert.throws(
 					() => closeStaleReleasePulls({ ...options, gh }),
 					(error) => {
-						for (const part of ['Could not confirm the deletion', I18N_BRANCH, '#612']) {
+						for (const part of ['confirm the deletion', I18N_BRANCH, '#612', 'i18n-v0.6.2']) {
 							assert.ok(error.message.includes(part), part);
 						}
 						assert.match(error.message, pattern);
@@ -511,9 +525,60 @@ describe('closeStaleReleasePulls', () => {
 		});
 	}
 
+	const closeOptions = { repo: REPO, releaseBot: BOT, config: releaseConfig, log: () => {} };
+
+	it('GitHub closes the pull late: waits, then comments once', () => {
+		const pauses = [];
+		const fake = fakeGh({ openReads: CLOSE_CHECKS - 1 });
+		const pause = (ms) => pauses.push(ms);
+		const closed = closeStaleReleasePulls({ ...closeOptions, gh: fake.gh, pause });
+		assert.deepEqual(
+			closed.map(({ number }) => number),
+			[612],
+		);
+		assert.deepEqual(pauses, Array(CLOSE_CHECKS - 1).fill(CLOSE_PAUSE_MS));
+		assert.equal(fake.calls.filter(isMutation).length, 2);
+	});
+
+	for (const [name, setup] of [
+		['GitHub never closes the pull', { openReads: Infinity }],
+		[
+			'the pull is restored with a new commit after the deletion',
+			{
+				restored: makePull({
+					changed_files: 1,
+					head: { ref: I18N_BRANCH, sha: SHA_B, repo: { full_name: REPO } },
+				}),
+			},
+		],
+	]) {
+		it(`${name}: fails without a close request or a comment`, () => {
+			const fake = fakeGh(setup);
+			assert.throws(
+				() => closeStaleReleasePulls({ ...closeOptions, gh: fake.gh, pause: () => {} }),
+				(error) => {
+					for (const part of [I18N_BRANCH, '#612', 'i18n-v0.6.2', 'still open']) {
+						assert.ok(error.message.includes(part), part);
+					}
+					return true;
+				},
+			);
+			assert.deepEqual(fake.calls.filter(isMutation).map(isDelete), [true]);
+		});
+	}
+
+	let deleted = false;
 	for (const [step, failOn, mutations] of [
-		['close', (args) => args.includes('PATCH'), 2],
-		['comment', (args) => args.some((arg) => arg.endsWith('/comments')), 3],
+		[
+			'the state read',
+			(args) => {
+				const fails = deleted;
+				deleted = isDelete(args);
+				return fails;
+			},
+			1,
+		],
+		['the comment', (args) => args.some((arg) => arg.endsWith('/comments')), 2],
 	]) {
 		it(`${step} fails after the deletion: the error names the branch, pull and tag`, () => {
 			const fake = fakeGh({ failOn });
