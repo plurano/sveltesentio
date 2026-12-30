@@ -11,13 +11,16 @@ Pass the default export of `embla-carousel-svelte` as `emblaAction` for dragging
 and snapping. Omit it for native scroll snap. There is no `plugins` prop because
 autoplay needs a pause control (WCAG 2.2.2). Apps supply that control and wrap
 the action with `(node, p) => embla(node, { ...p, plugins: [X()] })`.
+
+For `orientation="vertical"`, set `--ssentio-carousel-height` on an ancestor
+to bound the viewport (default `auto`).
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import type { Action } from 'svelte/action';
-	import { fromAction } from 'svelte/attachments';
 	import {
 		buildCarouselOptions,
+		carouselPrefersReducedMotion,
 		navButtonTargetPx,
 		type CarouselOptionsInput,
 		type CarouselPreset,
@@ -68,23 +71,26 @@ the action with `(node, p) => embla(node, { ...p, plugins: [X()] })`.
 	let api: Navigation | undefined;
 
 	function createAttachment(start: EmblaAction) {
-		const mount: EmblaAction = (node, parameter) => {
+		return (node: HTMLElement) => {
 			function onInit(event: Event) {
 				if (event instanceof CustomEvent && isNavigation(event.detail)) api = event.detail;
 			}
 			node.addEventListener('emblaInit', onInit);
-			const handle = start(node, parameter);
-			// fromAction detaches both methods. Call them on their original receiver.
-			return {
-				update: (next) => handle?.update?.(next),
-				destroy: () => {
-					node.removeEventListener('emblaInit', onInit);
-					api = undefined;
-					handle?.destroy?.();
-				},
+			let current = untrack(() => options);
+			const handle = untrack(() => start(node, { options: current, plugins: [] }));
+			// An effect of its own, not `fromAction`: that one updates embla before the
+			// new layout is in the DOM, and embla would measure the old one.
+			$effect(() => {
+				if (options === current) return;
+				current = options;
+				untrack(() => handle?.update?.({ options: current, plugins: [] }));
+			});
+			return () => {
+				node.removeEventListener('emblaInit', onInit);
+				api = undefined;
+				handle?.destroy?.();
 			};
 		};
-		return fromAction(mount, (): EmblaParameterLike => ({ options, plugins: [] }));
 	}
 
 	function scrollByPage(direction: -1 | 1): void {
@@ -95,10 +101,10 @@ the action with `(node, p) => embla(node, { ...p, plugins: [X()] })`.
 		}
 		const el = viewport;
 		if (!el) return;
-		el.scrollBy({
-			left: direction * el.clientWidth,
-			behavior: options.duration === 0 ? 'auto' : 'smooth',
-		});
+		const instant = options.duration === 0 || carouselPrefersReducedMotion();
+		const behavior = instant ? 'auto' : 'smooth';
+		if (options.axis === 'y') el.scrollBy({ top: direction * el.clientHeight, behavior });
+		else el.scrollBy({ left: direction * el.clientWidth, behavior });
 	}
 </script>
 
@@ -106,11 +112,27 @@ the action with `(node, p) => embla(node, { ...p, plugins: [X()] })`.
 	relabels it as a carousel per the WAI-ARIA carousel pattern. -->
 <section class="ssentio-carousel" aria-roledescription="carousel" aria-label={label}>
 	{#if attachEmbla}
-		<div class="ssentio-carousel__viewport" bind:this={viewport} {@attach attachEmbla}>
-			<div class="ssentio-carousel__container">{@render children()}</div>
+		<div
+			class="ssentio-carousel__viewport"
+			data-axis={options.axis}
+			bind:this={viewport}
+			{@attach attachEmbla}
+		>
+			<div
+				class={[
+					'ssentio-carousel__container',
+					{ 'ssentio-carousel__container--loop': options.loop },
+				]}
+			>
+				{@render children()}
+			</div>
 		</div>
 	{:else}
-		<div class="ssentio-carousel__viewport ssentio-carousel__viewport--native" bind:this={viewport}>
+		<div
+			class="ssentio-carousel__viewport ssentio-carousel__viewport--native"
+			data-axis={options.axis}
+			bind:this={viewport}
+		>
 			<div class="ssentio-carousel__container">{@render children()}</div>
 		</div>
 	{/if}
@@ -139,9 +161,10 @@ the action with `(node, p) => embla(node, { ...p, plugins: [X()] })`.
 
 <style>
 	.ssentio-carousel {
+		--carousel-gap: 0.5rem;
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
+		gap: var(--carousel-gap);
 	}
 
 	.ssentio-carousel__viewport {
@@ -155,12 +178,41 @@ the action with `(node, p) => embla(node, { ...p, plugins: [X()] })`.
 
 	.ssentio-carousel__container {
 		display: flex;
-		gap: 0.5rem;
+		gap: var(--carousel-gap);
+	}
+
+	.ssentio-carousel__viewport[data-axis='y'] {
+		block-size: var(--ssentio-carousel-height, auto);
+	}
+
+	[data-axis='y'] > .ssentio-carousel__container {
+		/* Embla measures the container to determine the page size. */
+		block-size: 100%;
+		flex-direction: column;
+	}
+
+	.ssentio-carousel__viewport--native[data-axis='y'] {
+		overflow-x: hidden;
+		overflow-y: auto;
+		scroll-snap-type: y mandatory;
+	}
+
+	.ssentio-carousel__viewport--native[data-axis='y'] > .ssentio-carousel__container > :global(*) {
+		scroll-snap-align: start;
+	}
+
+	/* Embla measures the wrap gap from the last slide's end margin. */
+	[data-axis='x'] > .ssentio-carousel__container--loop > :global(:last-child) {
+		margin-inline-end: var(--carousel-gap);
+	}
+
+	[data-axis='y'] > .ssentio-carousel__container--loop > :global(:last-child) {
+		margin-block-end: var(--carousel-gap);
 	}
 
 	.ssentio-carousel__nav {
 		display: flex;
-		gap: 0.5rem;
+		gap: var(--carousel-gap);
 	}
 
 	.ssentio-carousel__btn {

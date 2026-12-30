@@ -22,6 +22,10 @@
 
 	const first = engine('first');
 	const second = engine('second');
+	const verticalCases = [
+		{ label: 'Vertical', emblaAction: embla },
+		{ label: 'Native', emblaAction: undefined },
+	];
 	let swapped = $state(false);
 	let loop = $state(false);
 	let duration = $state(25);
@@ -39,8 +43,24 @@
 
 	<Carousel label="Featured" loop {duration} emblaAction={embla}>
 		{#each [1, 2, 3] as n (n)}
-			<a href="#featured-{n}" style:flex="0 0 100%">Featured {n}</a>
+			<a href="#featured-{n}" style:flex="0 0 75%">Featured {n}</a>
 		{/each}
 	</Carousel>
 	<button type="button" onclick={() => (duration = 12)}>Change duration</button>
+
+	<div style="--ssentio-carousel-height: 120px">
+		{#each verticalCases as { label, emblaAction } (label)}
+			<Carousel {label} {loop} orientation="vertical" {emblaAction} duration={0}>
+				{#each [1, 2, 3] as n (n)}
+					<a href="#{label}-{n}" style:flex="0 0 100%">{label} {n}</a>
+				{/each}
+			</Carousel>
+		{/each}
+	</div>
 </main>
+
+<style>
+	button {
+		min-block-size: 32px;
+	}
+</style>

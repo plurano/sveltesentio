@@ -6,19 +6,22 @@ and supplies three deterministic, focusable slides the tests assert against.
 <script lang="ts">
 	import type { Action } from 'svelte/action';
 	import Carousel from '../src/Carousel.svelte';
-	import type { CarouselPreset, EmblaParameterLike } from '../src/carousel.js';
+	import type {
+		CarouselOptionsInput,
+		CarouselPreset,
+		EmblaParameterLike,
+	} from '../src/carousel.js';
 
-	interface Props {
+	interface Props extends CarouselOptionsInput {
 		label: string;
 		preset?: CarouselPreset;
-		loop?: boolean;
 		emblaAction?: Action<HTMLElement, EmblaParameterLike> | undefined;
 	}
 
-	const { label, preset, loop, emblaAction }: Props = $props();
+	const props: Props = $props();
 </script>
 
-<Carousel {label} {preset} {loop} {emblaAction}>
+<Carousel {...props}>
 	{#each [1, 2, 3] as n (n)}
 		<a class="slide" href="#slide-{n}" data-testid="slide-{n}">Slide {n}</a>
 	{/each}

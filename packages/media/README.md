@@ -105,6 +105,9 @@ Pass the default export of `embla-carousel-svelte` as `emblaAction` to enable
 dragging and looping. Omit it for native scroll snap. The buttons use the API
 from `emblaInit` when available and scroll the viewport otherwise.
 
+For `orientation="vertical"`, set `--ssentio-carousel-height: 20rem` on a parent
+to bound the viewport. The default is `auto`.
+
 ```svelte
 <script lang="ts">
   import embla from 'embla-carousel-svelte';

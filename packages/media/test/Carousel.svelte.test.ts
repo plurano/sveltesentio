@@ -67,6 +67,42 @@ describe('Carousel', () => {
 		expect(container.querySelector('.ssentio-carousel__viewport--native')).toBeInTheDocument();
 	});
 
+	it.each([
+		{ orientation: 'horizontal', next: { left: 320 }, previous: { left: -320 } },
+		{ orientation: 'vertical', next: { top: 120 }, previous: { top: -120 } },
+	] as const)(
+		'scrolls one $orientation page per native button press',
+		({ orientation, next, previous }) => {
+			const { container, getByRole } = render(Harness, { label: 'Featured titles', orientation });
+			const viewport = container.querySelector<HTMLElement>('.ssentio-carousel__viewport--native');
+			assert(viewport, 'Expected the native viewport');
+			const scrollBy = vi.fn();
+			Object.defineProperties(viewport, {
+				clientWidth: { value: 320 },
+				clientHeight: { value: 120 },
+				scrollBy: { value: scrollBy },
+			});
+
+			getByRole('button', { name: 'Next slide' }).click();
+			getByRole('button', { name: 'Previous slide' }).click();
+			expect(scrollBy.mock.calls).toEqual([
+				[{ ...next, behavior: 'smooth' }],
+				[{ ...previous, behavior: 'smooth' }],
+			]);
+		},
+	);
+
+	it('scrolls without animation when the user asked for reduced motion', () => {
+		vi.stubGlobal('matchMedia', () => ({ matches: true }));
+		const { container, getByRole } = render(Harness, { label: 'Featured titles' });
+		const viewport = container.querySelector<HTMLElement>('.ssentio-carousel__viewport--native');
+		assert(viewport, 'Expected the native viewport');
+		const scrollBy = vi.fn();
+		viewport.scrollBy = scrollBy;
+		getByRole('button', { name: 'Next slide' }).click();
+		expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ left: 0, behavior: 'auto' });
+	});
+
 	it('runs the embla action on the viewport through mount, option change and unmount', async () => {
 		const update = vi.fn();
 		const destroy = vi.fn();
