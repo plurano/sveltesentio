@@ -14,8 +14,8 @@ export const MAX_PAGES = 10;
 // Node.js default of 1 MiB would fail the job on a busy repository.
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 // GitHub closes a pull request shortly after its branch is deleted.
-export const CLOSE_CHECKS = 6;
-export const CLOSE_PAUSE_MS = 5000;
+const CLOSE_CHECKS = 6;
+const CLOSE_PAUSE_MS = 5000;
 
 const ZERO_SHA = '0'.repeat(40);
 const DELETE_REF_MUTATION =

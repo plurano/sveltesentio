@@ -11,8 +11,6 @@ import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 
 import {
-	CLOSE_CHECKS,
-	CLOSE_PAUSE_MS,
 	MAX_OUTPUT_BYTES,
 	MAX_PAGES,
 	PER_PAGE,
@@ -529,14 +527,14 @@ describe('closeStaleReleasePulls', () => {
 
 	it('GitHub closes the pull late: waits, then comments once', () => {
 		const pauses = [];
-		const fake = fakeGh({ openReads: CLOSE_CHECKS - 1 });
+		const fake = fakeGh({ openReads: 5 });
 		const pause = (ms) => pauses.push(ms);
 		const closed = closeStaleReleasePulls({ ...closeOptions, gh: fake.gh, pause });
 		assert.deepEqual(
 			closed.map(({ number }) => number),
 			[612],
 		);
-		assert.deepEqual(pauses, Array(CLOSE_CHECKS - 1).fill(CLOSE_PAUSE_MS));
+		assert.deepEqual(pauses, Array(5).fill(5000));
 		assert.equal(fake.calls.filter(isMutation).length, 2);
 	});
 
@@ -553,9 +551,11 @@ describe('closeStaleReleasePulls', () => {
 		],
 	]) {
 		it(`${name}: fails without a close request or a comment`, () => {
+			const pauses = [];
 			const fake = fakeGh(setup);
+			const pause = (ms) => pauses.push(ms);
 			assert.throws(
-				() => closeStaleReleasePulls({ ...closeOptions, gh: fake.gh, pause: () => {} }),
+				() => closeStaleReleasePulls({ ...closeOptions, gh: fake.gh, pause }),
 				(error) => {
 					for (const part of [I18N_BRANCH, '#612', 'i18n-v0.6.2', 'still open']) {
 						assert.ok(error.message.includes(part), part);
@@ -563,6 +563,7 @@ describe('closeStaleReleasePulls', () => {
 					return true;
 				},
 			);
+			assert.deepEqual(pauses, Array(5).fill(5000));
 			assert.deepEqual(fake.calls.filter(isMutation).map(isDelete), [true]);
 		});
 	}
@@ -594,6 +595,25 @@ describe('closeStaleReleasePulls', () => {
 				},
 			);
 			assert.equal(fake.calls.filter(isMutation).length, mutations);
+		});
+	}
+
+	for (const [name, failing] of [
+		['first', 1],
+		['confirming', 2],
+	]) {
+		it(`the ${name} read of the pull fails: the job fails before any change`, () => {
+			let reads = 0;
+			const fake = fakeGh({
+				failOn: (args) => {
+					if (!args.some((arg) => arg.endsWith('/pulls/612'))) return false;
+					reads += 1;
+					return reads === failing;
+				},
+			});
+			assert.throws(() => closeStaleReleasePulls({ ...closeOptions, gh: fake.gh }), /HTTP 500/u);
+			assert.equal(reads, failing);
+			assert.equal(fake.calls.some(isMutation), false);
 		});
 	}
 
