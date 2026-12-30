@@ -32,6 +32,18 @@ in this repository differ from the recipe below.
 - A package that needs proof before its release is set to `draft-pull-request`
   in its config entry. The draft state is set once, when the pull request
   opens: a commit that joins after it was marked ready needs a new proof.
+- If a release pull request merges while an earlier `release-please` run is
+  still finishing after reading the older tags, that run can reopen the same
+  version's pull request with zero changed files. Runs on `main` share one
+  concurrency group, so the next run starts after it: the merge's own run, or
+  the run of a later push that replaced it. That run ends with
+  [`scripts/release-stale-pulls.mjs`](../../scripts/release-stale-pulls.mjs),
+  which removes any empty release pull request whose `<component>-v<x.y.z>` tag
+  already exists. It deletes the branch only from the commit it checked, so a
+  concurrent push keeps the branch and its pull request, and it waits until
+  GitHub has closed the pull request. Any failed deletion turns the job red,
+  also after such a push: GitHub does not say why it failed. A pull request that
+  stays open also turns the job red, and the script never closes it itself.
 - Merge `core` first when a package uses something new from it. A published
   package pins the exact `core` version of its release commit.
 - The release job starts one run per release tag. A read-only `identify` job
@@ -57,9 +69,9 @@ in this repository differ from the recipe below.
   runners), and `cosign verify-blob` (bound to the exact `release-build.yml` tag
   certificate identity, the calling repository, the tag ref and the commit), rechecks
   the tag on npm, and publishes that verified tarball (`scripts/release-tarball-check.mjs`
-  also verifies `dist.integrity` on npm after publish with a bounded retry for
-  registry lag). The `attach` job (`contents: write` only, running no
-  repository code and no install) then uploads the tarball, `sbom.cdx.json`,
+  also verifies `dist.integrity` on npm after publish, waiting up to ten
+  minutes for npm to list the version). The `attach` job (`contents: write`
+  only, running no repository code and no install) then uploads the tarball, `sbom.cdx.json`,
   `checksums.txt`, and `checksums.txt.sigstore.json` to the GitHub Release and
   makes that release public.
 - release-please cuts each GitHub Release as a draft (`draft` and
