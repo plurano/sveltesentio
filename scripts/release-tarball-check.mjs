@@ -17,7 +17,7 @@ export const LAG_MS = 10_000;
 // Shared across all post-publish lookups so slow answers cannot overrun the job.
 // npm recorded media 0.7.1 127 s after signing, and its edge cache may serve the
 // older package document for 300 s more; ten minutes leaves room above both.
-export const LAG_LIMIT_MS = 600_000;
+const LAG_LIMIT_MS = 600_000;
 const SHA512_INTEGRITY = /^sha512-[A-Za-z0-9+/]+=*$/u;
 
 /** Computes the npm subresource integrity string (`sha512-<base64>`) of a tarball. */

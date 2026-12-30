@@ -12,7 +12,6 @@ import { fileURLToPath } from 'node:url';
 
 import {
 	checkReleaseTarball,
-	LAG_LIMIT_MS,
 	publishedIntegrity,
 	tarballIntegrity,
 } from './release-tarball-check.mjs';
@@ -306,7 +305,7 @@ describe('checkReleaseTarball', () => {
 				},
 			});
 			await assert.rejects(run, /did not appear on npm|time to wait is used up/u);
-			assert.ok(time <= LAG_LIMIT_MS, `${answerMs}: ${time}`);
+			assert.ok(time <= 600_000, `${answerMs}: ${time}`);
 			assert.ok(
 				timeouts.length > 0 && timeouts.every((timeout) => timeout > 0),
 				`${answerMs}: ${timeouts}`,
