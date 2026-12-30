@@ -78,8 +78,8 @@ to bound the viewport (default `auto`).
 			node.addEventListener('emblaInit', onInit);
 			let current = untrack(() => options);
 			const handle = untrack(() => start(node, { options: current, plugins: [] }));
-			// An effect of its own, not `fromAction`: that one updates embla before the
-			// new layout is in the DOM, and embla would measure the old one.
+			// An effect of its own, not `fromAction`: before Svelte 5.61.1 that one updates
+			// embla ahead of the new layout, and embla would measure the old one.
 			$effect(() => {
 				if (options === current) return;
 				current = options;

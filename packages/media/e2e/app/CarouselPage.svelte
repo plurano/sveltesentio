@@ -48,6 +48,12 @@
 	</Carousel>
 	<button type="button" onclick={() => (duration = 12)}>Change duration</button>
 
+	<Carousel label="Late loop" {loop} duration={0} emblaAction={embla}>
+		{#each [1, 2, 3] as n (n)}
+			<a href="#late-{n}" style:flex="0 0 75%">Late {n}</a>
+		{/each}
+	</Carousel>
+
 	<div style="--ssentio-carousel-height: 120px">
 		{#each verticalCases as { label, emblaAction } (label)}
 			<Carousel {label} {loop} orientation="vertical" {emblaAction} duration={0}>

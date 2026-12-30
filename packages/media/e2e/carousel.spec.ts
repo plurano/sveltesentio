@@ -105,17 +105,17 @@ test('native vertical navigation scrolls down and passes axe', async ({ page }) 
 test('Embla measures the new layout when loop is turned on later', async ({ page }) => {
 	await page.goto('/carousel.html');
 	await settleWebVitals(page);
-	const carousel = page.getByRole('region', { name: 'Vertical' });
+	const carousel = page.getByRole('region', { name: 'Late loop' });
 	const viewport = carousel.locator('.ssentio-carousel__viewport');
 	await expect(viewport).toHaveAttribute('data-slide', '1');
 	await page.getByRole('button', { name: 'Loop' }).click();
-	await expect(carousel.getByRole('link').last()).toHaveCSS('margin-bottom', '8px');
+	await expect(carousel.getByRole('link').last()).toHaveCSS('margin-right', '8px');
 	await carousel.getByRole('button', { name: 'Previous slide' }).click();
 	await expect(viewport).toHaveAttribute('data-slide', '3');
 	const gap = () =>
 		carousel.getByRole('link').evaluateAll(([first, , last]) => {
 			if (!first || !last) return null;
-			return first.getBoundingClientRect().top - last.getBoundingClientRect().bottom;
+			return first.getBoundingClientRect().left - last.getBoundingClientRect().right;
 		});
 	await expect.poll(gap).toBe(8);
 });
