@@ -314,7 +314,7 @@ test('following a link moves the canonical address', async ({ page }) => {
 });
 
 for (const route of ['./404', './missing', './docs/missing/page']) {
-	test(`the error page under ${route} names no canonical address`, async ({ page, request }) => {
+	test(`404 at ${route} has recovery links and no canonical URL`, async ({ page, request }) => {
 		// GitHub Pages answers a missing address with the built error page; the preview server does not.
 		const errorPage = await (await request.get('./404', { timeout: NAV_TIMEOUT_MS })).text();
 		await page.route(
@@ -322,9 +322,18 @@ for (const route of ['./404', './missing', './docs/missing/page']) {
 			(call) => call.fulfill({ status: 404, contentType: 'text/html', body: errorPage }),
 		);
 		await page.goto(route, { timeout: NAV_TIMEOUT_MS });
-		// The served page has no link; the one to catch is added when scripting takes over.
+		// Hydration could add a canonical link that the served page omits.
 		await expect(page.locator('html[data-hydrated="true"]')).toHaveCount(1);
+		await expect(page).toHaveTitle('404 — sveltesentio docs');
 		await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
 		await expect(page.locator('head link[rel="canonical"]')).toHaveCount(0);
+
+		const main = page.getByRole('main');
+		const message = 'That page could not be found in the sveltesentio documentation.';
+		await expect(main.getByText(message, { exact: true })).toBeVisible();
+		const links = main.getByRole('link');
+		await expect(links).toHaveText(['Back to overview', 'Getting started']);
+		await expect(links.first()).toHaveAttribute('href', '/sveltesentio/');
+		await expect(links.last()).toHaveAttribute('href', '/sveltesentio/start');
 	});
 }
