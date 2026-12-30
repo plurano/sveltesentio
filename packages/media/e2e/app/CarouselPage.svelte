@@ -54,6 +54,12 @@
 		{/each}
 	</Carousel>
 
+	<Carousel label="Posters">
+		{#each [1, 2, 3] as n (n)}
+			<a href="#poster-{n}" style:flex="0 0 75%">Poster {n}</a>
+		{/each}
+	</Carousel>
+
 	<div style="--ssentio-carousel-height: 120px">
 		{#each verticalCases as { label, emblaAction } (label)}
 			<Carousel {label} {loop} orientation="vertical" {emblaAction} duration={0}>

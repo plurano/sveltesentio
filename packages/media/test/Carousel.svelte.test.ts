@@ -25,6 +25,29 @@ class ActionHandle {
 	}
 }
 
+interface EmblaApi {
+	internalEngine(): { options: EmblaOptionsLike };
+	plugins(): Record<string, unknown>;
+}
+
+function stubEmblaBrowser(): void {
+	vi.stubGlobal('ResizeObserver', TestObserver);
+	vi.stubGlobal('IntersectionObserver', TestObserver);
+	vi.stubGlobal('matchMedia', (media: string) =>
+		Object.assign(new EventTarget(), { media, matches: false }),
+	);
+}
+
+function nextEmblaApi(container: HTMLElement): Promise<EmblaApi> {
+	return new Promise((resolve) => {
+		container.addEventListener(
+			'emblaInit',
+			(event) => resolve((event as CustomEvent<EmblaApi>).detail),
+			{ capture: true, once: true },
+		);
+	});
+}
+
 afterEach(() => {
 	vi.unstubAllGlobals();
 });
@@ -133,34 +156,45 @@ describe('Carousel', () => {
 	});
 
 	it('passes loop and reduced motion to Embla and updates the same engine API', async () => {
-		vi.stubGlobal('ResizeObserver', TestObserver);
-		vi.stubGlobal('IntersectionObserver', TestObserver);
-		vi.stubGlobal('matchMedia', (media: string) =>
-			Object.assign(new EventTarget(), { media, matches: false }),
-		);
+		stubEmblaBrowser();
 		const emblaAction: Action<HTMLElement, EmblaParameterLike> = embla;
 		const { container, rerender } = render(Harness, {
 			label: 'Featured titles',
 			loop: true,
 			emblaAction,
 		});
-		type Api = { internalEngine(): { options: EmblaOptionsLike } };
-		const api = await new Promise<Api>((resolve) => {
-			container.addEventListener(
-				'emblaInit',
-				(event) => resolve((event as CustomEvent<Api>).detail),
-				{
-					capture: true,
-					once: true,
-				},
-			);
-		});
+		const api = await nextEmblaApi(container);
 		expect.soft(api.internalEngine().options).toMatchObject({
 			loop: true,
 			breakpoints: { '(prefers-reduced-motion: reduce)': { duration: 0 } },
 		});
 		await rerender({ loop: false });
 		expect(api.internalEngine().options.loop).toBe(false);
+	});
+
+	it('keeps the plugin of a wrapped action, written as in the README, on an option change', async () => {
+		stubEmblaBrowser();
+		const probe = { name: 'probe', options: {}, init: vi.fn(), destroy: vi.fn() };
+		const emblaWithPlugin: Action<HTMLElement, EmblaParameterLike> = (node, parameter) => {
+			const plugins = [probe];
+			const handle = embla(node, { ...parameter, plugins });
+			return {
+				update: (next) => handle?.update?.({ ...next, plugins }),
+				destroy: () => handle?.destroy?.(),
+			};
+		};
+		const { container, rerender, unmount } = render(Harness, {
+			label: 'Featured titles',
+			emblaAction: emblaWithPlugin,
+		});
+		const api = await nextEmblaApi(container);
+		expect(api.plugins()).toHaveProperty('probe');
+		await rerender({ duration: 12 });
+		expect(api.internalEngine().options.duration).toBe(12);
+		expect(api.plugins()).toHaveProperty('probe');
+		probe.destroy.mockClear();
+		unmount();
+		expect(probe.destroy).toHaveBeenCalledOnce();
 	});
 
 	it('keeps the action instance as the receiver of update and destroy', async () => {

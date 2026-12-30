@@ -124,7 +124,22 @@ to bound the viewport. The default is `auto`.
 Custom actions receive `{ options, plugins: [] }` on mount and update.
 `<Carousel>` has no `plugins` prop because autoplay needs a pause control
 (WCAG 2.2.2). Supply that control in your app and wrap the action to add a
-plugin with `(node, p) => embla(node, { ...p, plugins: [X()] })`.
+plugin. Add it on update as well, or the first option change removes it:
+
+```ts
+import embla from 'embla-carousel-svelte';
+import type { Action } from 'svelte/action';
+import type { EmblaParameterLike } from '@sveltesentio/media/carousel';
+
+const emblaWithPlugin: Action<HTMLElement, EmblaParameterLike> = (node, parameter) => {
+  const plugins = [myPlugin()];
+  const handle = embla(node, { ...parameter, plugins });
+  return {
+    update: (next) => handle?.update?.({ ...next, plugins }),
+    destroy: () => handle?.destroy?.(),
+  };
+};
+```
 
 See the [monorepo README](../../README.md) and [`docs/`](../../docs/) for design
 principles.

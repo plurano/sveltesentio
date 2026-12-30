@@ -102,6 +102,24 @@ test('native vertical navigation scrolls down and passes axe', async ({ page }) 
 	expect(await violations(page)).toEqual([]);
 });
 
+test('native horizontal slides snap to the start of the viewport', async ({ page }) => {
+	await page.goto('/carousel.html');
+	await settleWebVitals(page);
+	const carousel = page.getByRole('region', { name: 'Posters' });
+	const viewport = carousel.locator('.ssentio-carousel__viewport--native');
+	const second = carousel.getByRole('link', { name: 'Poster 2' });
+	await expect(viewport).toHaveCSS('scroll-snap-type', 'x mandatory');
+	await expect(second).toHaveCSS('scroll-snap-align', 'start');
+	await carousel.getByRole('button', { name: 'Next slide' }).click();
+	const offset = () =>
+		second.evaluate((el) => {
+			const row = el.closest('.ssentio-carousel__viewport');
+			if (!row) return null;
+			return Math.round(el.getBoundingClientRect().left - row.getBoundingClientRect().left);
+		});
+	await expect.poll(offset).toBe(0);
+});
+
 test('Embla measures the new layout when loop is turned on later', async ({ page }) => {
 	await page.goto('/carousel.html');
 	await settleWebVitals(page);

@@ -10,7 +10,8 @@ target-size per interface preset, and the `role="region"` /
 Pass the default export of `embla-carousel-svelte` as `emblaAction` for dragging
 and snapping. Omit it for native scroll snap. There is no `plugins` prop because
 autoplay needs a pause control (WCAG 2.2.2). Apps supply that control and wrap
-the action with `(node, p) => embla(node, { ...p, plugins: [X()] })`.
+the action so that it adds the plugin on mount and on update; the package README
+shows how.
 
 For `orientation="vertical"`, set `--ssentio-carousel-height` on an ancestor
 to bound the viewport (default `auto`).
@@ -197,7 +198,7 @@ to bound the viewport (default `auto`).
 		scroll-snap-type: y mandatory;
 	}
 
-	.ssentio-carousel__viewport--native[data-axis='y'] > .ssentio-carousel__container > :global(*) {
+	.ssentio-carousel__viewport--native > .ssentio-carousel__container > :global(*) {
 		scroll-snap-align: start;
 	}
 
