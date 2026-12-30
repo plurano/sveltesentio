@@ -450,79 +450,65 @@ describe('closeStaleReleasePulls', () => {
 		});
 	}
 
-	for (const [state, branches] of [
-		['moved to a new commit', { [I18N_BRANCH]: SHA_B }],
-		['is already gone', {}],
-	]) {
-		it(`branch ${state} before the deletion: neither closes nor comments`, () => {
-			const { closed, lines, calls } = runWith({ fake: { branches: { ...branches } } });
-			assert.deepEqual(closed, []);
-			assert.deepEqual(lines, ['No stale empty release pull requests found.']);
-			assert.deepEqual(calls.filter(isMutation).map(isDelete), [true]);
-		});
-	}
-
 	const graphqlError = (message) =>
 		Object.assign(new Error(`Command failed: gh api graphql\ngh: ${message}`), {
 			status: 1,
 			stdout: JSON.stringify({ errors: [{ message }] }),
 			stderr: `gh: ${message}\n`,
 		});
-	const refused = graphqlError('Something went wrong while executing your query on 2026-12-29.');
-
-	it('deletion refused with an unmoved branch: fails and neither closes nor comments', () => {
-		const fake = fakeGh();
-		const gh = (args) => {
-			if (isDelete(args)) throw refused;
-			return fake.gh(args);
-		};
-		const options = { repo: REPO, releaseBot: BOT, config: releaseConfig, log: () => {} };
-		assert.throws(() => closeStaleReleasePulls({ ...options, gh }), refused);
-		assert.equal(fake.calls.some(isMutation), false);
-	});
-
+	// GitHub gives this text for a wrong expected commit and for its own timeouts.
+	const general = 'Something went wrong while executing your query on 2026-12-29.';
 	const failures = [
+		['the general error text', graphqlError(general), /Something went wrong/u],
 		['HTTP 500', httpServerError(), /HTTP 500/u],
 		['timeout', Object.assign(new Error('gh ETIMEDOUT'), { code: 'ETIMEDOUT' }), /ETIMEDOUT/u],
-		[
-			'timeout after a refusal text',
-			Object.assign(new Error('late ETIMEDOUT'), { code: 'ETIMEDOUT', stdout: refused.stdout }),
-			/late ETIMEDOUT/u,
-		],
-		[
-			'killed after a refusal text',
-			Object.assign(new Error('killed'), { signal: 'SIGTERM', stdout: refused.stdout }),
-			/killed/u,
-		],
 		['rate limit', graphqlError('API rate limit exceeded'), /rate limit exceeded/u],
-		[
-			'refusal next to another error',
-			Object.assign(new Error('two errors'), {
-				status: 1,
-				stdout: JSON.stringify({
-					errors: [...JSON.parse(refused.stdout).errors, { message: 'Forbidden' }],
-				}),
-			}),
-			/two errors/u,
-		],
 	];
 	for (const [state, branches] of [
 		['moved', { [I18N_BRANCH]: SHA_B }],
 		['absent', {}],
 		['unmoved', { [I18N_BRANCH]: SHA_A }],
 	]) {
-		for (const [name, error, pattern] of failures) {
-			it(`deletion fails with ${name} and the branch ${state}: the error is not swallowed`, () => {
+		for (const [name, failure, pattern] of failures) {
+			it(`deletion fails with ${name} and the branch ${state}: the job fails and says where`, () => {
 				const fake = fakeGh({ branches: { ...branches } });
+				const lines = [];
 				const gh = (args) => {
-					if (isDelete(args)) throw error;
+					if (isDelete(args)) throw failure;
 					return fake.gh(args);
 				};
-				const options = { repo: REPO, releaseBot: BOT, config: releaseConfig, log: () => {} };
-				assert.throws(() => closeStaleReleasePulls({ ...options, gh }), pattern);
+				const log = (line) => lines.push(line);
+				const options = { repo: REPO, releaseBot: BOT, config: releaseConfig, log };
+				assert.throws(
+					() => closeStaleReleasePulls({ ...options, gh }),
+					(error) => {
+						for (const part of ['Could not confirm the deletion', I18N_BRANCH, '#612']) {
+							assert.ok(error.message.includes(part), part);
+						}
+						assert.match(error.message, pattern);
+						assert.equal(error.cause, failure);
+						return true;
+					},
+				);
+				assert.deepEqual(lines, []);
 				assert.equal(fake.calls.some(isMutation), false);
 			});
 		}
+	}
+
+	for (const [state, branches] of [
+		['moved to a new commit', { [I18N_BRANCH]: SHA_B }],
+		['is already gone', {}],
+	]) {
+		it(`branch ${state} before the deletion: fails and neither closes nor comments`, () => {
+			const fake = fakeGh({ branches: { ...branches } });
+			const options = { repo: REPO, releaseBot: BOT, config: releaseConfig, log: () => {} };
+			assert.throws(
+				() => closeStaleReleasePulls({ ...options, gh: fake.gh }),
+				/Could not confirm the deletion/u,
+			);
+			assert.deepEqual(fake.calls.filter(isMutation).map(isDelete), [true]);
+		});
 	}
 
 	for (const [step, failOn, mutations] of [

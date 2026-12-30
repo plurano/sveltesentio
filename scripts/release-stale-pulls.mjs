@@ -15,8 +15,6 @@ export const MAX_PAGES = 10;
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 const ZERO_SHA = '0'.repeat(40);
-/** Start of the GraphQL error GitHub gives when `beforeOid` does not match. */
-const REFUSED_UPDATE = 'Something went wrong while executing your query';
 const DELETE_REF_MUTATION =
 	'mutation($repo: ID!, $name: GitRefname!, $before: GitObjectID!, $after: GitObjectID!) { ' +
 	'updateRefs(input: { repositoryId: $repo, refUpdates: ' +
@@ -146,22 +144,6 @@ function isNotFound(error) {
 	return hasNotFoundBody(error.stdout);
 }
 
-/**
- * Whether GitHub answered the deletion with its refusal: a response whose only
- * GraphQL error starts with this text. A timeout, a killed request, a response
- * without that error or any other GraphQL error is a failed request instead.
- */
-function isRefusedUpdate(error) {
-	if (error === null || typeof error !== 'object') return false;
-	if (error.code !== undefined || Boolean(error.signal)) return false;
-	try {
-		const { errors } = JSON.parse(error.stdout);
-		return errors.length === 1 && errors[0].message.startsWith(REFUSED_UPDATE);
-	} catch {
-		return false;
-	}
-}
-
 /** Reads the target SHA of `refs/<subRef>`, returning null only on HTTP 404. */
 function readRefSha(gh, repo, subRef) {
 	const endpoint = `repos/${repo}/git/ref/${subRef}`;
@@ -235,30 +217,22 @@ function deleteBranchArgs(repositoryId, branch, headSha) {
 }
 
 /**
- * Deletes the branch if it still points at the confirmed commit. GitHub checks
- * the commit and deletes in one step, so a concurrent push is never lost. Its
- * refusal does not name the reason, so the branch is read again: moved or absent
- * gives false. Every other error is rethrown, whatever the branch looks like.
- */
-function deleteUnmovedBranch(gh, repo, { branch, headSha, repositoryId }) {
-	try {
-		gh(deleteBranchArgs(repositoryId, branch, headSha));
-		return true;
-	} catch (error) {
-		if (!isRefusedUpdate(error)) throw error;
-		if (readRefSha(gh, repo, `heads/${branch}`) === headSha) throw error;
-		return false;
-	}
-}
-
-/**
- * Deletes the branch first: that closes the pull request, and a push that wins
- * the race leaves both untouched. The explicit close covers a delayed one. No
- * later run sees a closed pull request, so a failure here names what is missing.
+ * Deletes the branch first, and only from the confirmed commit: that closes the
+ * pull request, and a push that wins the race leaves both untouched. GitHub
+ * answers a refused deletion and its own timeouts with the same text, so every
+ * failed deletion is an error. The explicit close covers a delayed one. No later
+ * run sees a closed pull request, so a failure here names what is missing.
  */
 function closeConfirmedPull(gh, repo, target) {
-	if (!deleteUnmovedBranch(gh, repo, target)) return false;
-	const { number, branch, tag, comment } = target;
+	const { number, branch, headSha, tag, comment, repositoryId } = target;
+	try {
+		gh(deleteBranchArgs(repositoryId, branch, headSha));
+	} catch (error) {
+		throw new Error(
+			`Could not confirm the deletion of ${branch}, pull request #${number} for ${tag}: ${errorText(error)}`,
+			{ cause: error },
+		);
+	}
 	try {
 		gh(['api', '--method', 'PATCH', `repos/${repo}/pulls/${number}`, '-f', 'state=closed']);
 		gh(['api', `repos/${repo}/issues/${number}/comments`, '-f', `body=${comment}`]);
@@ -268,7 +242,6 @@ function closeConfirmedPull(gh, repo, target) {
 			{ cause: error },
 		);
 	}
-	return true;
 }
 
 /** Whether two reads name the same commit, branch and release tag. */
@@ -288,8 +261,8 @@ function processCandidatePull(gh, item, context) {
 	const second = readPull(gh, context.repo, decision.number);
 	const confirmed = decideStalePull(second, { ...context, tagExists });
 	if (confirmed === null || !isSameTarget(confirmed, decision)) return null;
-	const target = { ...confirmed, repositoryId: repositoryIdOf(second) };
-	return closeConfirmedPull(gh, context.repo, target) ? confirmed : null;
+	closeConfirmedPull(gh, context.repo, { ...confirmed, repositoryId: repositoryIdOf(second) });
+	return confirmed;
 }
 
 function assertContext({ repo, releaseBot, config }) {

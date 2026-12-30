@@ -39,7 +39,8 @@ in this repository differ from the recipe below.
   [`scripts/release-stale-pulls.mjs`](../../scripts/release-stale-pulls.mjs) to
   close any empty release pull request whose `<component>-v<x.y.z>` tag
   already exists. It deletes the branch only from the commit it checked, so a
-  concurrent push keeps the branch and its pull request.
+  concurrent push keeps the branch and its pull request. Any failed deletion
+  turns the job red, also after such a push: GitHub does not say why it failed.
 - Merge `core` first when a package uses something new from it. A published
   package pins the exact `core` version of its release commit.
 - The release job starts one run per release tag. A read-only `identify` job
