@@ -1,7 +1,33 @@
 import { render } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import embla from 'embla-carousel-svelte';
+import type { Action } from 'svelte/action';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
+import { buildCarouselOptions } from '../src/carousel.js';
+import type { EmblaOptionsLike, EmblaParameterLike } from '../src/index.js';
 import Harness from './CarouselHarness.svelte';
 import { expectNoAxeViolations } from './axe-helper.js';
+
+class TestObserver {
+	observe() {}
+	disconnect() {}
+}
+
+class ActionHandle {
+	loop = false;
+	destroyed = false;
+
+	update({ options }: EmblaParameterLike) {
+		this.loop = options.loop;
+	}
+
+	destroy() {
+		this.destroyed = true;
+	}
+}
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
 
 describe('Carousel', () => {
 	it('exposes a region with a carousel roledescription and the supplied label', () => {
@@ -53,18 +79,112 @@ describe('Carousel', () => {
 		const viewport = container.querySelector('.ssentio-carousel__viewport');
 		expect(viewport).toBeInTheDocument();
 		expect(viewport).not.toHaveClass('ssentio-carousel__viewport--native');
-		expect(emblaAction).toHaveBeenCalledExactlyOnceWith(
-			viewport,
-			expect.objectContaining({ loop: false }),
-		);
+		expect(emblaAction).toHaveBeenCalledExactlyOnceWith(viewport, {
+			options: buildCarouselOptions({ loop: false }),
+			plugins: [],
+		});
 
 		await rerender({ loop: true });
-		expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ loop: true }));
+		expect(update).toHaveBeenLastCalledWith({
+			options: buildCarouselOptions({ loop: true }),
+			plugins: [],
+		});
 		expect(emblaAction).toHaveBeenCalledOnce();
 		expect(destroy).not.toHaveBeenCalled();
 
 		unmount();
 		expect(destroy).toHaveBeenCalledOnce();
+	});
+
+	it('passes loop and reduced motion to Embla and updates the same engine API', async () => {
+		vi.stubGlobal('ResizeObserver', TestObserver);
+		vi.stubGlobal('IntersectionObserver', TestObserver);
+		vi.stubGlobal('matchMedia', (media: string) =>
+			Object.assign(new EventTarget(), { media, matches: false }),
+		);
+		const emblaAction: Action<HTMLElement, EmblaParameterLike> = embla;
+		const { container, rerender } = render(Harness, {
+			label: 'Featured titles',
+			loop: true,
+			emblaAction,
+		});
+		type Api = { internalEngine(): { options: EmblaOptionsLike } };
+		const api = await new Promise<Api>((resolve) => {
+			container.addEventListener(
+				'emblaInit',
+				(event) => resolve((event as CustomEvent<Api>).detail),
+				{
+					capture: true,
+					once: true,
+				},
+			);
+		});
+		expect.soft(api.internalEngine().options).toMatchObject({
+			loop: true,
+			breakpoints: { '(prefers-reduced-motion: reduce)': { duration: 0 } },
+		});
+		await rerender({ loop: false });
+		expect(api.internalEngine().options.loop).toBe(false);
+	});
+
+	it('keeps the action instance as the receiver of update and destroy', async () => {
+		const handle = new ActionHandle();
+		const { rerender, unmount } = render(Harness, {
+			label: 'Featured titles',
+			emblaAction: () => handle,
+		});
+		await rerender({ loop: true });
+		expect(handle.loop).toBe(true);
+		unmount();
+		expect(handle.destroyed).toBe(true);
+	});
+
+	it('uses a synchronous emblaInit API only for the lifetime of its action', async () => {
+		const api = { scrollPrev: vi.fn(), scrollNext: vi.fn() };
+		const scrollBy = vi.fn();
+		const init = new CustomEvent('emblaInit', { detail: api });
+		const { container, getByRole, rerender } = render(Harness, {
+			label: 'Featured titles',
+			emblaAction(node: HTMLElement) {
+				node.scrollBy = scrollBy;
+				node.dispatchEvent(init);
+			},
+		});
+		const next = getByRole('button', { name: 'Next slide' });
+		next.click();
+		getByRole('button', { name: 'Previous slide' }).click();
+		expect(api.scrollNext).toHaveBeenCalledOnce();
+		expect(api.scrollPrev).toHaveBeenCalledOnce();
+		expect(scrollBy).not.toHaveBeenCalled();
+
+		await rerender({
+			emblaAction: (node: HTMLElement) => {
+				node.scrollBy = scrollBy;
+			},
+		});
+		next.click();
+		expect(scrollBy).toHaveBeenCalledOnce();
+		await rerender({ emblaAction: undefined });
+		const native = container.querySelector<HTMLElement>('.ssentio-carousel__viewport--native');
+		assert(native, 'Expected the native viewport');
+		native.scrollBy = scrollBy;
+		init.target?.dispatchEvent(init);
+		next.click();
+		expect(scrollBy).toHaveBeenCalledTimes(2);
+		expect(api.scrollNext).toHaveBeenCalledOnce();
+	});
+
+	it('keeps native scrolling when emblaInit has an incomplete API', () => {
+		const scrollBy = vi.fn();
+		const { getByRole } = render(Harness, {
+			label: 'Featured titles',
+			emblaAction(node: HTMLElement) {
+				node.scrollBy = scrollBy;
+				node.dispatchEvent(new CustomEvent('emblaInit', { detail: { scrollNext: vi.fn() } }));
+			},
+		});
+		getByRole('button', { name: 'Next slide' }).click();
+		expect(scrollBy).toHaveBeenCalledOnce();
 	});
 
 	it('is axe-clean (WCAG 2.2 AA)', async () => {

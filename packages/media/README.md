@@ -99,6 +99,30 @@ const attrs = buildResponsiveImage('/images/poster/{path}', [320, 640, 1280], {
 // → { src, srcset, sizes } — spread onto <img>.
 ```
 
+## `@sveltesentio/media/carousel/component`
+
+Pass the default export of `embla-carousel-svelte` as `emblaAction` to enable
+dragging and looping. Omit it for native scroll snap. The buttons use the API
+from `emblaInit` when available and scroll the viewport otherwise.
+
+```svelte
+<script lang="ts">
+  import embla from 'embla-carousel-svelte';
+  import Carousel from '@sveltesentio/media/carousel/component';
+</script>
+
+<Carousel label="Featured" emblaAction={embla} loop>
+  {#each ['One', 'Two', 'Three'] as title (title)}
+    <div style:flex="0 0 100%">{title}</div>
+  {/each}
+</Carousel>
+```
+
+Custom actions receive `{ options, plugins: [] }` on mount and update.
+`<Carousel>` has no `plugins` prop because autoplay needs a pause control
+(WCAG 2.2.2). Supply that control in your app and wrap the action to add a
+plugin with `(node, p) => embla(node, { ...p, plugins: [X()] })`.
+
 See the [monorepo README](../../README.md) and [`docs/`](../../docs/) for design
 principles.
 

@@ -38,6 +38,7 @@ export type {
 	CarouselPreset,
 	CarouselOrientation,
 	EmblaOptionsLike,
+	EmblaParameterLike,
 	CarouselOptionsInput,
 } from './carousel.js';
 export {

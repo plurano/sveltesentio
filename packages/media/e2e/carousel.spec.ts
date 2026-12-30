@@ -19,3 +19,27 @@ test('a carousel follows its options and a replaced action', async ({ page }) =>
 	await expect(viewport).toHaveAttribute('data-engine', 'second');
 	await expect(viewport).toHaveAttribute('data-loop', 'true');
 });
+
+test('Embla navigates, keeps selection on updates and respects reduced motion', async ({
+	page,
+}) => {
+	await page.goto('/carousel.html');
+	await settleWebVitals(page);
+	const carousel = page.getByRole('region', { name: 'Featured' });
+	const viewport = carousel.locator('.ssentio-carousel__viewport');
+	const previous = carousel.getByRole('button', { name: 'Previous slide' });
+	await expect(viewport).toHaveAttribute('data-slide', '1');
+	await carousel.getByRole('button', { name: 'Next slide' }).click();
+	await expect(viewport).toHaveAttribute('data-slide', '2');
+
+	await page.getByRole('button', { name: 'Change duration' }).click();
+	await expect(viewport).toHaveAttribute('data-duration', '12');
+	await expect(viewport).toHaveAttribute('data-slide', '2');
+	await previous.click();
+	await expect(viewport).toHaveAttribute('data-slide', '1');
+	await previous.click();
+	await expect(viewport).toHaveAttribute('data-slide', '3');
+
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await expect(viewport).toHaveAttribute('data-duration', '0');
+});

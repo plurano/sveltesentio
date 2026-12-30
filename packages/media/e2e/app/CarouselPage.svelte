@@ -1,17 +1,17 @@
-<!-- One real `<Carousel>` whose action an app replaces while it is on screen. -->
 <script lang="ts">
+	import embla from 'embla-carousel-svelte';
 	import type { Action } from 'svelte/action';
 	import Carousel from '../../src/Carousel.svelte';
-	import type { EmblaOptionsLike } from '../../src/carousel.js';
+	import type { EmblaParameterLike } from '../../src/carousel.js';
 
 	/** Stands in for embla: writes on the viewport which action runs, and with which option. */
-	function engine(name: string): Action<HTMLElement, EmblaOptionsLike> {
-		return (node, options) => {
+	function engine(name: string): Action<HTMLElement, EmblaParameterLike> {
+		return (node, { options }) => {
 			node.dataset.engine = name;
 			node.dataset.loop = String(options.loop);
 			return {
 				update: (next) => {
-					node.dataset.loop = String(next.loop);
+					node.dataset.loop = String(next.options.loop);
 				},
 				destroy: () => {
 					delete node.dataset.engine;
@@ -24,6 +24,7 @@
 	const second = engine('second');
 	let swapped = $state(false);
 	let loop = $state(false);
+	let duration = $state(25);
 </script>
 
 <main>
@@ -35,4 +36,11 @@
 	</Carousel>
 	<button type="button" onclick={() => (loop = true)}>Loop</button>
 	<button type="button" onclick={() => (swapped = true)}>Swap</button>
+
+	<Carousel label="Featured" loop {duration} emblaAction={embla}>
+		{#each [1, 2, 3] as n (n)}
+			<a href="#featured-{n}" style:flex="0 0 100%">Featured {n}</a>
+		{/each}
+	</Carousel>
+	<button type="button" onclick={() => (duration = 12)}>Change duration</button>
 </main>

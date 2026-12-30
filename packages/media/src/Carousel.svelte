@@ -7,12 +7,10 @@ obligations to the caller; this shell bakes them in: the `./carousel`
 target-size per interface preset, and the `role="region"` /
 `aria-roledescription="carousel"` + keyboard envelope.
 
-`embla-carousel-svelte` is an OPTIONAL peer: pass its `emblaAction` (the
-package's default export) to enable dragging/snapping. Absent
-it, the component degrades to a native scroll-snap region that still renders,
-keyboards, and passes axe — so it tests without the heavy peer.
-
-The tested logic lives in `./carousel`; this file is a thin, a11y-correct view.
+Pass the default export of `embla-carousel-svelte` as `emblaAction` for dragging
+and snapping. Omit it for native scroll snap. There is no `plugins` prop because
+autoplay needs a pause control (WCAG 2.2.2). Apps supply that control and wrap
+the action with `(node, p) => embla(node, { ...p, plugins: [X()] })`.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -23,8 +21,26 @@ The tested logic lives in `./carousel`; this file is a thin, a11y-correct view.
 		navButtonTargetPx,
 		type CarouselOptionsInput,
 		type CarouselPreset,
-		type EmblaOptionsLike,
+		type EmblaParameterLike,
 	} from './carousel.js';
+
+	type EmblaAction = Action<HTMLElement, EmblaParameterLike>;
+
+	interface Navigation {
+		scrollPrev(): void;
+		scrollNext(): void;
+	}
+
+	function isNavigation(value: unknown): value is Navigation {
+		return (
+			typeof value === 'object' &&
+			value !== null &&
+			'scrollPrev' in value &&
+			typeof value.scrollPrev === 'function' &&
+			'scrollNext' in value &&
+			typeof value.scrollNext === 'function'
+		);
+	}
 
 	interface Props extends CarouselOptionsInput {
 		/** Accessible name for the carousel region — required. */
@@ -37,20 +53,46 @@ The tested logic lives in `./carousel`; this file is a thin, a11y-correct view.
 		 * The `embla-carousel-svelte` action (its default export). When omitted the
 		 * region degrades to native CSS scroll-snap.
 		 */
-		emblaAction?: Action<HTMLElement, EmblaOptionsLike> | undefined;
+		emblaAction?: EmblaAction | undefined;
 	}
 
 	const { label, children, preset = 'desktop', emblaAction, ...optionsInput }: Props = $props();
 
-	const options = $derived(buildCarouselOptions(optionsInput as CarouselOptionsInput));
+	const options = $derived(buildCarouselOptions(optionsInput));
 	// Two steps on purpose: a new attachment remounts embla and loses the scroll
 	// position. The first step only changes when the action itself does.
 	const action = $derived(emblaAction);
-	const attachEmbla = $derived(action && fromAction(action, () => options));
+	const attachEmbla = $derived(action && createAttachment(action));
 	const targetPx = $derived(navButtonTargetPx(preset));
 	let viewport = $state<HTMLDivElement | null>(null);
+	let api: Navigation | undefined;
+
+	function createAttachment(start: EmblaAction) {
+		const mount: EmblaAction = (node, parameter) => {
+			function onInit(event: Event) {
+				if (event instanceof CustomEvent && isNavigation(event.detail)) api = event.detail;
+			}
+			node.addEventListener('emblaInit', onInit);
+			const handle = start(node, parameter);
+			// fromAction detaches both methods. Call them on their original receiver.
+			return {
+				update: (next) => handle?.update?.(next),
+				destroy: () => {
+					node.removeEventListener('emblaInit', onInit);
+					api = undefined;
+					handle?.destroy?.();
+				},
+			};
+		};
+		return fromAction(mount, (): EmblaParameterLike => ({ options, plugins: [] }));
+	}
 
 	function scrollByPage(direction: -1 | 1): void {
+		if (api) {
+			if (direction === -1) api.scrollPrev();
+			else api.scrollNext();
+			return;
+		}
 		const el = viewport;
 		if (!el) return;
 		el.scrollBy({
