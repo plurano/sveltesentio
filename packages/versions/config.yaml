@@ -16,7 +16,7 @@ catalogs:
     '@sveltejs/adapter-static': 4.0.2
     '@sveltejs/kit': 3.7.0
     '@sveltejs/vite-plugin-svelte': 7.4.0
-    '@tanstack/svelte-query': 6.4.14
+    '@tanstack/svelte-query': 6.4.15
     '@testing-library/svelte': 5.4.2
     '@types/node': 26.6.12
     '@typescript-eslint/eslint-plugin': 8.77.0
