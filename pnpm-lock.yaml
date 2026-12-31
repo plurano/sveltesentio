@@ -232,8 +232,8 @@ catalogs:
       specifier: 7.4.0
       version: 7.4.0
     '@tanstack/svelte-query':
-      specifier: 6.4.14
-      version: 6.4.14
+      specifier: 6.4.15
+      version: 6.4.15
     '@testing-library/svelte':
       specifier: 5.4.2
       version: 5.4.2
@@ -484,7 +484,7 @@ importers:
         version: 7.4.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
       '@tanstack/svelte-query':
         specifier: catalog:sveltesentio
-        version: 6.4.14(svelte@5.63.0(@typescript-eslint/types@8.77.0))
+        version: 6.4.15(svelte@5.63.0(@typescript-eslint/types@8.77.0))
       openapi-fetch:
         specifier: catalog:sveltesentio
         version: 0.17.0
@@ -1087,7 +1087,7 @@ importers:
         version: 2.4.2(@bufbuild/protobuf@2.17.0)
       '@tanstack/svelte-query':
         specifier: catalog:sveltesentio
-        version: 6.4.14(svelte@5.63.0(@typescript-eslint/types@8.77.0))
+        version: 6.4.15(svelte@5.63.0(@typescript-eslint/types@8.77.0))
       typescript:
         specifier: catalog:sveltesentio
         version: 6.0.3
@@ -3530,11 +3530,11 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
-  '@tanstack/query-core@5.108.11':
-    resolution: {integrity: sha512-+sNEl9tmsH9Zb2uQYH72ykLzINthofxFpaJP0F4vXpER7ok+EDXeJDq4bv50rMEpADd/RsTWuVkFecUOmnfbhQ==}
+  '@tanstack/query-core@5.109.0':
+    resolution: {integrity: sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg==}
 
-  '@tanstack/svelte-query@6.4.14':
-    resolution: {integrity: sha512-nYUJ/A5RsilURZNOilIalJOiAad7HRVy55N9HRgNg9h0K/DNyf3HXhVNUJnTDeWT0ilWTM7Z3tVK6Xs4idDr3A==}
+  '@tanstack/svelte-query@6.4.15':
+    resolution: {integrity: sha512-e6Pn9/cH9IgBd7pTTwchcn7GmyQY6ItpldNsiOsgbk6UufL3oH0t+Hqb/HjIg9L2ZROhGfaHDRuF33Xb1rNvIQ==}
     peerDependencies:
       svelte: ^5.25.0
 
@@ -5914,6 +5914,7 @@ packages:
 
   openapi-typescript@7.13.0:
     resolution: {integrity: sha512-EFP392gcqXS7ntPvbhBzbF8TyBA+baIYEm791Hy5YkjDYKTnk/Tn5OQeKm5BIZvJihpp8Zzr4hzx0Irde1LNGQ==}
+    deprecated: openapi-typescript is in maintenance mode, and will not be getting any new updates or security fixes. please move to an alternative package.
     hasBin: true
     peerDependencies:
       typescript: ^5.x
@@ -9183,11 +9184,11 @@ snapshots:
       tailwindcss: 4.3.5
       vite: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)
 
-  '@tanstack/query-core@5.108.11': {}
+  '@tanstack/query-core@5.109.0': {}
 
-  '@tanstack/svelte-query@6.4.14(svelte@5.63.0(@typescript-eslint/types@8.77.0))':
+  '@tanstack/svelte-query@6.4.15(svelte@5.63.0(@typescript-eslint/types@8.77.0))':
     dependencies:
-      '@tanstack/query-core': 5.108.11
+      '@tanstack/query-core': 5.109.0
       svelte: 5.63.0(@typescript-eslint/types@8.77.0)
 
   '@tanstack/svelte-virtual@3.14.4(svelte@5.63.0(@typescript-eslint/types@8.77.0))':
