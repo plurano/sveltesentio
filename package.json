@@ -54,7 +54,7 @@
 		"eslint-plugin-sonarjs": "4.2.3",
 		"eslint-plugin-svelte": "catalog:sveltesentio",
 		"jsdom": "catalog:sveltesentio",
-		"marked": "18.4.4",
+		"marked": "18.4.5",
 		"prettier": "catalog:sveltesentio",
 		"prettier-plugin-svelte": "catalog:sveltesentio",
 		"publint": "^0.3.25",
