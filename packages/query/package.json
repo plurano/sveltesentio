@@ -1,11 +1,17 @@
 {
 	"description": "TanStack Query wrappers for SvelteKit — load helpers, optimistic updates, SSR hydration",
 	"devDependencies": {
+		"@axe-core/playwright": "catalog:sveltesentio",
 		"@bufbuild/protobuf": "catalog:sveltesentio",
 		"@connectrpc/connect": "catalog:sveltesentio",
+		"@playwright/test": "catalog:sveltesentio",
+		"@sveltejs/vite-plugin-svelte": "catalog:sveltesentio",
 		"@sveltesentio/core": "workspace:*",
+		"@sveltesentio/testing": "workspace:*",
 		"@tanstack/svelte-query": "catalog:sveltesentio",
+		"svelte": "catalog:sveltesentio",
 		"typescript": "catalog:sveltesentio",
+		"vite": "catalog:sveltesentio",
 		"vitest": "catalog:sveltesentio"
 	},
 	"exports": {
@@ -82,8 +88,9 @@
 	},
 	"scripts": {
 		"build": "tsc",
-		"lint": "eslint src/ test/",
+		"lint": "eslint src/ test/ e2e/",
 		"test": "vitest run --coverage",
+		"test:e2e": "playwright test --config e2e/playwright.config.ts",
 		"typecheck": "tsc --noEmit -p tsconfig.test.json"
 	},
 	"sideEffects": false,
