@@ -33,6 +33,11 @@
 			"description": "TypeScript 7 drops the JavaScript compiler API that test/reexports.test.ts and SvelteKit load_tsconfig use, and typescript-eslint does not support it (#228). Revisit trigger: a typescript-eslint release whose peer range admits typescript 7."
 		},
 		{
+			"description": "An update that no Playwright suite loads carries no end-to-end evidence, so it arrives as chore and ships with the next release of the package; for an urgent one, a person retitles the pull request to fix and adds the proof. The rules with an evidence trailer set fix below.",
+			"matchUpdateTypes": ["minor", "patch", "digest"],
+			"semanticCommitType": "chore"
+		},
+		{
 			"matchDepTypes": ["devDependencies"],
 			"matchUpdateTypes": ["minor", "patch"],
 			"groupName": "devDependencies (non-major)"
@@ -82,18 +87,13 @@
 			"groupName": "svelte ecosystem (non-major)"
 		},
 		{
-			"description": "The shared catalog lives in pnpm-workspace.yaml and packages/versions/config.yaml, both with this dependency type. release-please releases @sveltesentio/versions: a fix commit cuts a patch release and a feat commit for a major update a minor one.",
-			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
-			"semanticCommitType": "fix"
-		},
-		{
-			"description": "One pull request for all minor and patch updates of the shared catalog; a major update keeps the group of the rules above",
+			"description": "The shared catalog lives in pnpm-workspace.yaml and packages/versions/config.yaml, both with this dependency type. One pull request for minor and patch catalog updates outside the browser group below; a major update keeps the group of the rules above.",
 			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
 			"matchUpdateTypes": ["minor", "patch"],
 			"groupName": "shared web versions (non-major)"
 		},
 		{
-			"description": "The release gate refuses a fix or feat commit without end-to-end evidence. The Playwright suites load these packages, so their updates carry the test id that .standards.yaml declares. They get their own group because Renovate takes the trailers of a group from one of its updates. An update that no suite loads, and every major update, still needs its own evidence.",
+			"description": "The release gate refuses a fix or feat commit without end-to-end evidence. The Playwright suites load these packages, so their updates arrive as fix (cutting a patch release of @sveltesentio/versions) with the test id that .standards.yaml declares. They get their own group because Renovate takes the trailers of a group from one of its updates. Every major update still arrives as feat and needs its own evidence.",
 			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
 			"matchDepNames": [
 				"@axe-core/playwright",
@@ -110,6 +110,7 @@
 			],
 			"matchUpdateTypes": ["minor", "patch"],
 			"groupName": "shared browser versions (non-major)",
+			"semanticCommitType": "fix",
 			"commitTrailers": ["E2E-Test: playwright-suites"]
 		},
 		{
@@ -117,6 +118,7 @@
 			"matchDepNames": ["oauth4webapi"],
 			"matchUpdateTypes": ["minor", "patch"],
 			"groupName": "oauth4webapi",
+			"semanticCommitType": "fix",
 			"commitTrailers": ["E2E-Test: playwright-suites"]
 		},
 		{
@@ -124,23 +126,31 @@
 			"matchDepNames": ["dompurify", "marked"],
 			"matchUpdateTypes": ["minor", "patch"],
 			"groupName": "dompurify and marked",
+			"semanticCommitType": "fix",
 			"commitTrailers": ["E2E-Test: playwright-suites"]
 		},
 		{
 			"description": "scripts/check-playwright-image.mjs refuses an image tag that differs from the locked playwright version, so the image and both npm packages move together. They stay out of the shared group because the image has no release-age wait and would turn every other update red until npm playwright has aged.",
 			"matchDepNames": ["@playwright/test", "playwright", "mcr.microsoft.com/playwright"],
-			"groupName": "playwright",
-			"semanticCommitType": "fix"
+			"groupName": "playwright"
 		},
 		{
 			"description": "Every suite runs on these packages and in this image",
 			"matchDepNames": ["@playwright/test", "playwright", "mcr.microsoft.com/playwright"],
 			"matchUpdateTypes": ["minor", "patch", "digest"],
 			"groupName": "playwright",
+			"semanticCommitType": "fix",
 			"commitTrailers": ["E2E-Test: playwright-suites"]
 		},
 		{
-			"description": "A major update of a shared tool is no patch for the repositories that use the catalog",
+			"description": "A major Playwright update moves the runner in the shared catalog and the CI container image together",
+			"matchDepNames": ["@playwright/test", "playwright", "mcr.microsoft.com/playwright"],
+			"matchUpdateTypes": ["major"],
+			"groupName": "playwright",
+			"semanticCommitType": "feat"
+		},
+		{
+			"description": "A major update of a shared tool cuts a minor release of @sveltesentio/versions for the repositories that use the catalog, and needs its own end-to-end evidence",
 			"matchDepTypes": ["pnpm.catalog.sveltesentio"],
 			"matchUpdateTypes": ["major"],
 			"semanticCommitType": "feat"
