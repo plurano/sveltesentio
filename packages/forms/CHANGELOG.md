@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0](https://github.com/plurano/sveltesentio/compare/forms-v0.6.1...forms-v0.7.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* ai, api, collab, flow, ipc-sockmap, media, query and uploads no longer install @sveltesentio/core themselves. The app has to list it. Migration: run `pnpm add @sveltesentio/core` in the app and remove any override that pins core.
+
+### Bug Fixes
+
+* resolve one @sveltesentio/core copy in an app ([#908](https://github.com/plurano/sveltesentio/issues/908)) ([e930ed7](https://github.com/plurano/sveltesentio/commit/e930ed70416a63b47c122e0c4592eb2fc39ab911))
+
 ## [0.6.1](https://github.com/plurano/sveltesentio/compare/forms-v0.6.0...forms-v0.6.1) (2026-12-28)
 
 ### Bug Fixes
