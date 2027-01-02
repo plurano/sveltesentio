@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
+import { createYjsText } from '../src/createYjsText.svelte.js';
 
 /**
  * Non-reactive `$state` / `$effect` shim — see createYjsStore.test.ts for the
@@ -35,8 +36,7 @@ function newText(): { doc: Y.Doc; yText: Y.Text } {
 }
 
 describe('createYjsText (text rune)', () => {
-	it('snapshot reflects the Y.Text at construction time', async () => {
-		const { createYjsText } = await import('../src/createYjsText.svelte.js');
+	it('snapshot reflects the Y.Text at construction time', () => {
 		const { yText } = newText();
 		yText.insert(0, 'hello');
 		const store = createYjsText(yText);
@@ -44,8 +44,7 @@ describe('createYjsText (text rune)', () => {
 		expect(store.length).toBe(5);
 	});
 
-	it('snapshot re-syncs when the Y.Text mutates after subscription', async () => {
-		const { createYjsText } = await import('../src/createYjsText.svelte.js');
+	it('snapshot re-syncs when the Y.Text mutates after subscription', () => {
 		const { yText } = newText();
 		const store = createYjsText(yText);
 		expect(store.value).toBe('');
@@ -58,8 +57,7 @@ describe('createYjsText (text rune)', () => {
 		expect(store.value).toBe('i');
 	});
 
-	it('mutation methods route through the Y.Text', async () => {
-		const { createYjsText } = await import('../src/createYjsText.svelte.js');
+	it('mutation methods route through the Y.Text', () => {
 		const { yText } = newText();
 		const store = createYjsText(yText);
 
@@ -73,8 +71,7 @@ describe('createYjsText (text rune)', () => {
 		expect(store.value).toBe('hello');
 	});
 
-	it('toString returns the synced snapshot', async () => {
-		const { createYjsText } = await import('../src/createYjsText.svelte.js');
+	it('toString returns the synced snapshot', () => {
 		const { yText } = newText();
 		const store = createYjsText(yText);
 		store.append('abc');
@@ -82,8 +79,7 @@ describe('createYjsText (text rune)', () => {
 		expect(`${store.toString()}!`).toBe('abc!');
 	});
 
-	it('$effect cleanup unsubscribes from the Y.Text observer', async () => {
-		const { createYjsText } = await import('../src/createYjsText.svelte.js');
+	it('$effect cleanup unsubscribes from the Y.Text observer', () => {
 		const { yText } = newText();
 		const store = createYjsText(yText);
 

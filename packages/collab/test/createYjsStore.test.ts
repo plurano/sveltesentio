@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
+import { createYjsStore } from '../src/createYjsStore.svelte.js';
 
 /**
  * `.svelte.ts` rune modules need `$state` / `$effect` at runtime. The monorepo
@@ -39,8 +40,7 @@ function newArray<T>(): { doc: Y.Doc; yArray: Y.Array<T> } {
 }
 
 describe('createYjsStore (array rune)', () => {
-	it('snapshot reflects the Y.Array at construction time', async () => {
-		const { createYjsStore } = await import('../src/createYjsStore.svelte.js');
+	it('snapshot reflects the Y.Array at construction time', () => {
 		const { yArray } = newArray<number>();
 		yArray.push([1, 2, 3]);
 		const store = createYjsStore(yArray);
@@ -48,8 +48,7 @@ describe('createYjsStore (array rune)', () => {
 		expect(store.length).toBe(3);
 	});
 
-	it('snapshot re-syncs when the Y.Array mutates after subscription', async () => {
-		const { createYjsStore } = await import('../src/createYjsStore.svelte.js');
+	it('snapshot re-syncs when the Y.Array mutates after subscription', () => {
 		const { yArray } = newArray<string>();
 		const store = createYjsStore(yArray);
 		expect(store.items).toEqual([]);
@@ -62,8 +61,7 @@ describe('createYjsStore (array rune)', () => {
 		expect(store.items).toEqual(['b']);
 	});
 
-	it('mutation methods route through the Y.Array', async () => {
-		const { createYjsStore } = await import('../src/createYjsStore.svelte.js');
+	it('mutation methods route through the Y.Array', () => {
 		const { yArray } = newArray<number>();
 		const store = createYjsStore(yArray);
 
@@ -81,8 +79,7 @@ describe('createYjsStore (array rune)', () => {
 		expect(yArray.toArray()).toEqual([4]);
 	});
 
-	it('get / toArray read from the synced snapshot', async () => {
-		const { createYjsStore } = await import('../src/createYjsStore.svelte.js');
+	it('get / toArray read from the synced snapshot', () => {
 		const { yArray } = newArray<string>();
 		const store = createYjsStore(yArray);
 		store.push('x', 'y');
@@ -96,8 +93,7 @@ describe('createYjsStore (array rune)', () => {
 		expect(store.items).toEqual(['x', 'y']);
 	});
 
-	it('items view rejects direct mutation of the Y type', async () => {
-		const { createYjsStore } = await import('../src/createYjsStore.svelte.js');
+	it('items view rejects direct mutation of the Y type', () => {
 		const { yArray } = newArray<number>();
 		const store = createYjsStore(yArray);
 		store.push(1, 2);
@@ -106,8 +102,7 @@ describe('createYjsStore (array rune)', () => {
 		expect(yArray.toArray()).toEqual([1, 2]);
 	});
 
-	it('$effect cleanup unsubscribes from the Y.Array observer', async () => {
-		const { createYjsStore } = await import('../src/createYjsStore.svelte.js');
+	it('$effect cleanup unsubscribes from the Y.Array observer', () => {
 		const { yArray } = newArray<number>();
 		const store = createYjsStore(yArray);
 

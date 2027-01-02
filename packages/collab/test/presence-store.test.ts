@@ -6,6 +6,7 @@ import type {
 	PresenceState,
 } from '../src/awareness.js';
 import { useRuneShim } from './rune-shim.js';
+import { createPresenceStore } from '../src/presence-store.svelte.js';
 
 const shim = useRuneShim();
 
@@ -74,8 +75,7 @@ class FakeAwareness<S extends PresenceState = PresenceState> implements Awarenes
 type User = { name: string; color?: string };
 
 describe('createPresenceStore', () => {
-	it('snapshots existing remote participants at construction', async () => {
-		const { createPresenceStore } = await import('../src/presence-store.svelte.js');
+	it('snapshots existing remote participants at construction', () => {
 		const aw = new FakeAwareness<User>(1);
 		aw.setRemote(2, { name: 'ada' });
 		aw.setRemote(3, { name: 'grace' });
@@ -89,8 +89,7 @@ describe('createPresenceStore', () => {
 		expect(store.clientId).toBe(1);
 	});
 
-	it('excludes the local client from others by default', async () => {
-		const { createPresenceStore } = await import('../src/presence-store.svelte.js');
+	it('excludes the local client from others by default', () => {
 		const aw = new FakeAwareness<User>(1);
 		aw.setLocalState({ name: 'me' });
 		aw.setRemote(2, { name: 'ada' });
@@ -101,8 +100,7 @@ describe('createPresenceStore', () => {
 		expect(store.local).toEqual({ name: 'me' });
 	});
 
-	it('includes the local client when excludeLocal is false', async () => {
-		const { createPresenceStore } = await import('../src/presence-store.svelte.js');
+	it('includes the local client when excludeLocal is false', () => {
 		const aw = new FakeAwareness<User>(1);
 		aw.setLocalState({ name: 'me' });
 		aw.setRemote(2, { name: 'ada' });
@@ -115,8 +113,7 @@ describe('createPresenceStore', () => {
 		expect(store.count).toBe(2);
 	});
 
-	it('re-snapshots others on a remote add change event', async () => {
-		const { createPresenceStore } = await import('../src/presence-store.svelte.js');
+	it('re-snapshots others on a remote add change event', () => {
 		const aw = new FakeAwareness<User>(1);
 		const store = createPresenceStore(aw);
 		expect(store.others).toEqual([]);
@@ -128,8 +125,7 @@ describe('createPresenceStore', () => {
 		expect(store.count).toBe(1);
 	});
 
-	it('re-snapshots others on a remote update change event', async () => {
-		const { createPresenceStore } = await import('../src/presence-store.svelte.js');
+	it('re-snapshots others on a remote update change event', () => {
 		const aw = new FakeAwareness<User>(1);
 		aw.setRemote(2, { name: 'ada' });
 		const store = createPresenceStore(aw);
@@ -140,8 +136,7 @@ describe('createPresenceStore', () => {
 		expect(store.others).toEqual([{ clientId: 2, state: { name: 'ada', color: 'red' } }]);
 	});
 
-	it('re-snapshots others on a remote remove change event', async () => {
-		const { createPresenceStore } = await import('../src/presence-store.svelte.js');
+	it('re-snapshots others on a remote remove change event', () => {
 		const aw = new FakeAwareness<User>(1);
 		aw.setRemote(2, { name: 'ada' });
 		aw.setRemote(3, { name: 'grace' });
@@ -155,8 +150,7 @@ describe('createPresenceStore', () => {
 		expect(store.count).toBe(1);
 	});
 
-	it('reflects the local state changing on a change event', async () => {
-		const { createPresenceStore } = await import('../src/presence-store.svelte.js');
+	it('reflects the local state changing on a change event', () => {
 		const aw = new FakeAwareness<User>(1);
 		const store = createPresenceStore(aw);
 		expect(store.local).toBeUndefined();
@@ -166,8 +160,7 @@ describe('createPresenceStore', () => {
 		expect(store.local).toEqual({ name: 'me' });
 	});
 
-	it('setLocal routes through the awareness, not the proxy', async () => {
-		const { createPresenceStore } = await import('../src/presence-store.svelte.js');
+	it('setLocal routes through the awareness, not the proxy', () => {
 		const aw = new FakeAwareness<User>(1);
 		const store = createPresenceStore(aw);
 
@@ -178,8 +171,7 @@ describe('createPresenceStore', () => {
 		expect(aw.getLocalState()).toBeNull();
 	});
 
-	it('patchLocal merges into the awareness local state', async () => {
-		const { createPresenceStore } = await import('../src/presence-store.svelte.js');
+	it('patchLocal merges into the awareness local state', () => {
 		const aw = new FakeAwareness<User>(1);
 		const store = createPresenceStore(aw);
 
@@ -188,8 +180,7 @@ describe('createPresenceStore', () => {
 		expect(aw.getLocalState()).toEqual({ name: 'ada', color: 'green' });
 	});
 
-	it('patchLocal starts from empty when no local state exists', async () => {
-		const { createPresenceStore } = await import('../src/presence-store.svelte.js');
+	it('patchLocal starts from empty when no local state exists', () => {
 		const aw = new FakeAwareness<User>(1);
 		const store = createPresenceStore(aw);
 
@@ -197,8 +188,7 @@ describe('createPresenceStore', () => {
 		expect(aw.getLocalState()).toEqual({ name: 'grace' });
 	});
 
-	it('$effect cleanup unsubscribes from the awareness', async () => {
-		const { createPresenceStore } = await import('../src/presence-store.svelte.js');
+	it('$effect cleanup unsubscribes from the awareness', () => {
 		const aw = new FakeAwareness<User>(1);
 		const store = createPresenceStore(aw);
 		expect(aw.listenerCount('change')).toBe(1);
