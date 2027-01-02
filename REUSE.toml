@@ -68,3 +68,10 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Ayoub Ghriss"
 SPDX-License-Identifier = "MIT"
+
+# Lineamentum artwork has a separate licence from the documentation text.
+[[annotations]]
+path = ["docs/assets/readme.png", "docs/assets/readme-phone.png"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 lusoris <lusoris@pm.me>"
+SPDX-License-Identifier = "EUPL-1.2"

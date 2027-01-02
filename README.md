@@ -1,6 +1,9 @@
 <!-- markdownlint-disable MD013 MD033 MD041 -->
 <div align="center">
-  <img src="docs/assets/sveltesentio-readme-banner.svg" alt="sveltesentio" width="100%" />
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/readme-phone.png">
+  <img src="docs/assets/readme.png" width="100%" alt="sveltesentio — web apps from chosen parts. A wooden loom weaves blocks of colour into cloth.">
+</picture>
 </div>
 
 sveltesentio gives you SvelteKit components and npm packages for forms, sign-in, API calls, charts and translations.
@@ -177,7 +180,8 @@ sveltesentio joins Svelte, the framework, and the Latin word _sentio_, "I percei
 © lusoris.
 
 - Code: [EUPL-1.2](LICENSE).
-- Documentation, meaning this README and everything under `docs/`: [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt).
+- The desktop and mobile illustrations come from [Lineamentum](https://github.com/plurano/lineamentum/blob/bca66120e008c6f4f83f6c74a0fbf8b6a6c73005/tools/look/projects/sveltesentio.py) and are licensed under [EUPL-1.2](LICENSES/EUPL-1.2.txt).
+- Documentation text in this README and under `docs/`: [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt).
 - Files from other projects keep their own licence. [REUSE.toml](REUSE.toml) lists each of them.
 
 The packages were published under MIT up to and including the releases below. Those releases stay MIT. Every later release is EUPL-1.2.
