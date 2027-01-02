@@ -85,8 +85,11 @@ release:
     # of packages the Playwright suites load. scripts/renovate-e2e-evidence.test.mjs checks
     # those rules; whether a suite loads a listed package is for the reviewer to confirm.
     # The End-to-end job runs the suites and is part of the required CI Gate.
+    # `core-single-copy` is scripts/core-single-copy.test.mjs: it packs the packages, installs
+    # them in a new app and checks that one @sveltesentio/core serves all of them.
     tests:
       - playwright-suites
+      - core-single-copy
   # The release audit takes the first workflow whose job names fit a level. Without these
   # entries that is ci-sveltekit.yml, a reusable workflow that has no runs of its own.
   test_levels:
