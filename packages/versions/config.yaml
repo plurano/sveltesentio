@@ -19,8 +19,8 @@ catalogs:
     '@tanstack/svelte-query': 6.4.15
     '@testing-library/svelte': 5.4.2
     '@types/node': 26.6.12
-    '@typescript-eslint/eslint-plugin': 8.78.0
-    '@typescript-eslint/parser': 8.78.0
+    '@typescript-eslint/eslint-plugin': 8.79.0
+    '@typescript-eslint/parser': 8.79.0
     '@vitest/browser': 5.1.2
     '@vitest/browser-playwright': 5.1.2
     '@vitest/coverage-v8': 5.1.2
