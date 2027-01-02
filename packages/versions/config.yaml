@@ -8,7 +8,7 @@ catalogs:
     '@connectrpc/connect-web': 2.4.2
     '@eslint/js': 10.0.1
     '@inlang/paraglide-js': 3.5.1
-    '@lucide/svelte': 1.96.0
+    '@lucide/svelte': 1.97.0
     '@playwright/test': 1.66.1
     '@storybook/addon-a11y': 11.1.2
     '@storybook/addon-vitest': 11.1.2
@@ -35,7 +35,7 @@ catalogs:
     'prettier': 3.10.3
     'prettier-plugin-svelte': 4.2.0
     'storybook': 11.1.2
-    'svelte': 5.63.1
+    'svelte': 5.64.0
     'svelte-check': 4.8.2
     'svelte-eslint-parser': 1.13.0
     'svelte-sonner': 1.2.3
