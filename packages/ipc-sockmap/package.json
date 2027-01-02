@@ -1,9 +1,7 @@
 {
-	"dependencies": {
-		"@sveltesentio/core": "workspace:*"
-	},
 	"description": "Colocated-IPC client for SvelteKit ↔ Golusoris: AF_UNIX (Tier 1) + length-prefixed framing + transport-ladder detection + eBPF SK_MSG sockhash (Tier 3) observe/handoff client — capability probe, systemd socket-activation, key-count/Prometheus observability, degrades to Tier 1. Node + Linux.",
 	"devDependencies": {
+		"@sveltesentio/core": "workspace:*",
 		"@types/node": "catalog:sveltesentio",
 		"fast-check": "^5.0.0",
 		"typescript": "catalog:sveltesentio",
@@ -47,6 +45,7 @@
 	"license": "EUPL-1.2",
 	"name": "@sveltesentio/ipc-sockmap",
 	"peerDependencies": {
+		"@sveltesentio/core": "workspace:^",
 		"typescript": ">=5.5 <7"
 	},
 	"private": false,

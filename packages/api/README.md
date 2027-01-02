@@ -12,7 +12,7 @@ openapi-typescript codegen recipe. Pairs with `@sveltesentio/query`.
 ## Install
 
 ```bash
-pnpm add @sveltesentio/api openapi-fetch
+pnpm add @sveltesentio/api @sveltesentio/core openapi-fetch
 pnpm add -D openapi-typescript
 ```
 

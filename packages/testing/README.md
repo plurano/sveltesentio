@@ -2,6 +2,12 @@
 
 > Test helpers for the sveltesentio framework. Pre-alpha.
 
+## Installation
+
+```bash
+pnpm add -D @sveltesentio/testing @sveltesentio/core
+```
+
 ## Sub-exports
 
 - `@sveltesentio/testing/clock` — `testClock({ now })` deterministic clock compatible with `@sveltesentio/core/clock` [`Clock`](../core/src/clock.ts) interface. See [ADR-0052](../../docs/adr/0052-clock-injection-hybrid.md).

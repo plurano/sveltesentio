@@ -7,7 +7,7 @@
 ## Install
 
 ```bash
-pnpm add @sveltesentio/media @videojs/html
+pnpm add @sveltesentio/media @sveltesentio/core @videojs/html
 ```
 
 `@videojs/html` is an optional peer dependency because the image, carousel and headless helpers work without it. `<Player>` needs it.

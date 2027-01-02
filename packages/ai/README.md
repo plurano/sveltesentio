@@ -39,7 +39,7 @@ functional release:
 ## Installation
 
 ```bash
-pnpm add @sveltesentio/ai
+pnpm add @sveltesentio/ai @sveltesentio/core
 # on-device inference is optional:
 pnpm add @huggingface/transformers
 ```

@@ -7,7 +7,7 @@ Part of the [sveltesentio](https://github.com/plurano/sveltesentio) composable S
 ## Installation
 
 ```bash
-pnpm add @sveltesentio/forms
+pnpm add @sveltesentio/forms @sveltesentio/core
 ```
 
 ## Exports

@@ -31,7 +31,7 @@ result to `/finish`.
 ## Install
 
 ```bash
-pnpm add @sveltesentio/auth @simplewebauthn/browser
+pnpm add @sveltesentio/auth @sveltesentio/core @simplewebauthn/browser
 ```
 
 Peer range: `@simplewebauthn/browser@^13.3`. Server side runs

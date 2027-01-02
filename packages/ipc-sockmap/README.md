@@ -75,7 +75,7 @@ Transport, connect, framing, and timeout failures throw RFC 9457 [`ProblemError`
 ## Installation
 
 ```bash
-pnpm add @sveltesentio/ipc-sockmap
+pnpm add @sveltesentio/ipc-sockmap @sveltesentio/core
 ```
 
 ## License

@@ -70,7 +70,14 @@ const expected = {
 	node: '>=24',
 	typescript: '>=5.5 <7',
 	peers: { svelte: '>=5.56.4', '@sveltejs/kit': '>=2.70.2', vite: '>=8.0.16' },
-	directories: new Map([['@example/alpha', 'packages/alpha']]),
+	directories: new Map([
+		['@example/alpha', 'packages/alpha'],
+		['@example/core', 'packages/core'],
+	]),
+	versions: new Map([
+		['@example/alpha', '0.2.0'],
+		['@example/core', '0.7.1'],
+	]),
 };
 
 const gapsOf = (overrides, manifestOverrides) =>
@@ -317,6 +324,56 @@ describe('check-package-archives', () => {
 			]);
 		});
 
+		it('accepts non-workspace runtime dependencies and workspace devDependencies', () => {
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{
+						dependencies: { oauth4webapi: '3.8.9' },
+						optionalDependencies: { sharp: '^0.34.0' },
+						devDependencies: { '@example/core': '0.7.1' },
+					},
+				),
+				[],
+			);
+		});
+
+		it('accepts workspace peers declared with caret or tilde at the current version', () => {
+			for (const range of ['^0.7.1', '~0.7.1']) {
+				assert.deepEqual(
+					gapsOf({}, { peerDependencies: { typescript: '>=5.5 <7', '@example/core': range } }),
+					[],
+					range,
+				);
+			}
+		});
+
+		it('refuses a workspace package in dependencies or optionalDependencies', () => {
+			assert.deepEqual(gapsOf({}, { dependencies: { '@example/core': '^0.7.1' } }), [
+				'dependencies.@example/core names a workspace package; declare it in peerDependencies',
+			]);
+			assert.deepEqual(gapsOf({}, { optionalDependencies: { '@example/core': '0.7.1' } }), [
+				'optionalDependencies.@example/core names a workspace package; declare it in peerDependencies',
+			]);
+		});
+
+		it('refuses a workspace peer range that excludes the current version or next patch', () => {
+			for (const range of ['0.7.1', '^0.6.0', '>=0.7.0 <0.7.2']) {
+				assert.deepEqual(
+					gapsOf({}, { peerDependencies: { typescript: '>=5.5 <7', '@example/core': range } }),
+					[`peerDependencies.@example/core is "${range}", must admit 0.7.1 and 0.7.2`],
+					range,
+				);
+			}
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{ peerDependencies: { typescript: '>=5.5 <7', '@example/core': 'workspace:^' } },
+				),
+				['peerDependencies.@example/core is "workspace:^", not a valid semver range'],
+			);
+		});
+
 		it('reports a readme without the copyright line, and no readme at all', () => {
 			const none = 'README.md has 0 lines starting "EUPL-1.2 © lusoris"';
 			assert.deepEqual(gapsOf({ 'package/README.md': '# alpha\n\nEUPL-1.2.\n' }), [none]);
@@ -362,6 +419,7 @@ describe('check-package-archives', () => {
 			assert.equal(read.peers, PEER_RANGES);
 			assert.ok(read.licence.equals(LICENCE_TEXT));
 			assert.deepEqual([...read.directories], [['@example/alpha', 'packages/alpha']]);
+			assert.deepEqual([...read.versions], [['@example/alpha', '0.2.0']]);
 		});
 
 		it('refuses missing or non-HTTPS documentation links at the root', async () => {
