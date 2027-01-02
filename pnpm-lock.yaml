@@ -596,9 +596,6 @@ importers:
       '@huggingface/transformers':
         specifier: '>=4.1.0'
         version: 4.3.2(@types/node@26.6.12)
-      '@sveltesentio/core':
-        specifier: workspace:*
-        version: link:../core
       ollama:
         specifier: '>=0.5.0'
         version: 0.6.4
@@ -612,6 +609,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: catalog:sveltesentio
         version: 7.4.0(svelte@5.63.1(@typescript-eslint/types@8.79.0))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
+      '@sveltesentio/core':
+        specifier: workspace:*
+        version: link:../core
       '@sveltesentio/testing':
         specifier: workspace:*
         version: link:../testing
@@ -641,11 +641,10 @@ importers:
         version: 4.6.7
 
   packages/api:
-    dependencies:
+    devDependencies:
       '@sveltesentio/core':
         specifier: workspace:*
         version: link:../core
-    devDependencies:
       openapi-fetch:
         specifier: catalog:sveltesentio
         version: 0.17.0
@@ -759,9 +758,6 @@ importers:
 
   packages/collab:
     dependencies:
-      '@sveltesentio/core':
-        specifier: workspace:*
-        version: link:../core
       y-protocols:
         specifier: '>=1.0.5'
         version: 1.0.7(yjs@13.6.33)
@@ -772,6 +768,9 @@ importers:
         specifier: '>=13.6.0'
         version: 13.6.33
     devDependencies:
+      '@sveltesentio/core':
+        specifier: workspace:*
+        version: link:../core
       lib0:
         specifier: ^0.2.117
         version: 0.2.121
@@ -865,10 +864,6 @@ importers:
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.3.0)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
 
   packages/flow:
-    dependencies:
-      '@sveltesentio/core':
-        specifier: workspace:*
-        version: link:../core
     devDependencies:
       '@storybook/svelte-vite':
         specifier: catalog:sveltesentio
@@ -876,6 +871,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: catalog:sveltesentio
         version: 7.4.0(svelte@5.63.1(@typescript-eslint/types@8.79.0))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
+      '@sveltesentio/core':
+        specifier: workspace:*
+        version: link:../core
       '@sveltesentio/testing':
         specifier: workspace:*
         version: link:../testing
@@ -975,11 +973,10 @@ importers:
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.3.0)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
 
   packages/ipc-sockmap:
-    dependencies:
+    devDependencies:
       '@sveltesentio/core':
         specifier: workspace:*
         version: link:../core
-    devDependencies:
       '@types/node':
         specifier: catalog:sveltesentio
         version: 26.6.12
@@ -1014,9 +1011,6 @@ importers:
 
   packages/media:
     dependencies:
-      '@sveltesentio/core':
-        specifier: workspace:*
-        version: link:../core
       embla-carousel-svelte:
         specifier: '>=8.6.0'
         version: 8.6.0(svelte@5.63.1(@typescript-eslint/types@8.79.0))
@@ -1030,6 +1024,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: catalog:sveltesentio
         version: 7.4.0(svelte@5.63.1(@typescript-eslint/types@8.79.0))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
+      '@sveltesentio/core':
+        specifier: workspace:*
+        version: link:../core
       '@sveltesentio/testing':
         specifier: workspace:*
         version: link:../testing
@@ -1072,9 +1069,6 @@ importers:
       '@sveltejs/kit':
         specifier: ^3.0.0
         version: 3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.1(@typescript-eslint/types@8.79.0))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))(svelte@5.63.1(@typescript-eslint/types@8.79.0))(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
-      '@sveltesentio/core':
-        specifier: workspace:*
-        version: link:../core
       svelte:
         specifier: '>=5.56.4'
         version: 5.63.1(@typescript-eslint/types@8.79.0)
@@ -1085,6 +1079,9 @@ importers:
       '@connectrpc/connect':
         specifier: catalog:sveltesentio
         version: 2.4.2(@bufbuild/protobuf@2.17.0)
+      '@sveltesentio/core':
+        specifier: workspace:*
+        version: link:../core
       '@tanstack/svelte-query':
         specifier: catalog:sveltesentio
         version: 6.4.15(svelte@5.63.1(@typescript-eslint/types@8.79.0))
@@ -1255,9 +1252,6 @@ importers:
 
   packages/uploads:
     dependencies:
-      '@sveltesentio/core':
-        specifier: workspace:*
-        version: link:../core
       exifr:
         specifier: ^7.1.3
         version: 7.1.3
@@ -1265,6 +1259,9 @@ importers:
         specifier: ^22.0.2
         version: 22.4.0(supports-color@10.2.2)
     devDependencies:
+      '@sveltesentio/core':
+        specifier: workspace:*
+        version: link:../core
       tus-js-client:
         specifier: ^4.3.1
         version: 4.3.1

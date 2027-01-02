@@ -16,7 +16,7 @@ decision) and [ADR-0010](../adr/0010-xyflow-svelte-flow-canvas.md)
 ## Install
 
 ```bash
-pnpm add @sveltesentio/flow @xyflow/svelte elkjs
+pnpm add @sveltesentio/flow @sveltesentio/core @xyflow/svelte elkjs
 pnpm add '@xyflow/svelte/dist/style.css' # stylesheet side-effect
 ```
 

@@ -15,7 +15,7 @@ rune have shipped.
 ## Installation
 
 ```bash
-pnpm add @sveltesentio/auth
+pnpm add @sveltesentio/auth @sveltesentio/core
 ```
 
 ## Sub-exports

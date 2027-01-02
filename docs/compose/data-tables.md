@@ -14,7 +14,7 @@ virtualization). Related: [server-state.md](server-state.md)
 ## Install
 
 ```bash
-pnpm add @sveltesentio/ui @sveltesentio/query @tanstack/svelte-virtual
+pnpm add @sveltesentio/ui @sveltesentio/query @sveltesentio/core @tanstack/svelte-virtual
 ```
 
 Peer range: `@tanstack/svelte-virtual@^3`, `svelte@^5`. TanStack Query

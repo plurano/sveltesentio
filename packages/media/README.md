@@ -17,7 +17,7 @@ Upgrading from a version with other controls? Follow the
 ## Install
 
 ```bash
-pnpm add @sveltesentio/media
+pnpm add @sveltesentio/media @sveltesentio/core
 # for <Player>:
 pnpm add @videojs/html
 # for createHlsAttachment with your own hls.js:

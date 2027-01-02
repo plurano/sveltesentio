@@ -40,7 +40,7 @@ cryptographic happens in the SvelteKit process.
 ## Install
 
 ```bash
-pnpm add @sveltesentio/auth
+pnpm add @sveltesentio/auth @sveltesentio/core
 ```
 
 Peer dependency: `@sveltesentio/core` for `ProblemError` + clock.

@@ -11,7 +11,7 @@ The package includes pure DAG helpers (`./dag`), elkjs auto-layout (`./layout`) 
 ## Installation
 
 ```bash
-pnpm add @sveltesentio/flow
+pnpm add @sveltesentio/flow @sveltesentio/core
 ```
 
 See the [monorepo README](../../README.md) and [`docs/`](../../docs/) for design principles and usage.

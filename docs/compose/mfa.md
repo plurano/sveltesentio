@@ -43,7 +43,7 @@ same pending challenge so replay attacks fail server-side.
 ## Install
 
 ```bash
-pnpm add @sveltesentio/auth svelte-sonner
+pnpm add @sveltesentio/auth @sveltesentio/core svelte-sonner
 ```
 
 `svelte-sonner` provides `toast` for the `Narrow the error` and `Enrollment` examples below.

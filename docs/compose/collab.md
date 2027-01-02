@@ -13,7 +13,7 @@ framework lock), [ADR-0039](../adr/0039-y-websocket-createYjsStore.md)
 ## Install
 
 ```bash
-pnpm add @sveltesentio/collab yjs y-websocket
+pnpm add @sveltesentio/collab @sveltesentio/core yjs y-websocket
 # Optional opt-ins:
 pnpm add y-indexeddb   # offline persistence — see collab-persistence.md (pending)
 pnpm add y-webrtc      # peer-to-peer — see collab-p2p.md (pending)

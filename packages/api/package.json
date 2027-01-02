@@ -1,9 +1,7 @@
 {
-	"dependencies": {
-		"@sveltesentio/core": "workspace:*"
-	},
 	"description": "Typed openapi-fetch client wired with core's RFC 9457 problemMiddleware + an openapi-typescript codegen recipe",
 	"devDependencies": {
+		"@sveltesentio/core": "workspace:*",
 		"openapi-fetch": "catalog:sveltesentio",
 		"openapi-typescript": "catalog:sveltesentio",
 		"typescript": "catalog:sveltesentio",
@@ -46,6 +44,7 @@
 	},
 	"name": "@sveltesentio/api",
 	"peerDependencies": {
+		"@sveltesentio/core": "workspace:^",
 		"openapi-fetch": ">=0.17.0",
 		"openapi-typescript": ">=7.0.0",
 		"typescript": ">=5.5 <7"

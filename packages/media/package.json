@@ -1,7 +1,4 @@
 {
-	"dependencies": {
-		"@sveltesentio/core": "workspace:*"
-	},
 	"description": "Video, audio and live <Player> on Video.js 10, responsive blur-up <Image>, and a preset-aware embla <Carousel> — Svelte 5",
 	"devDependencies": {
 		"@playwright/test": "catalog:sveltesentio",
@@ -81,6 +78,7 @@
 	},
 	"name": "@sveltesentio/media",
 	"peerDependencies": {
+		"@sveltesentio/core": "workspace:^",
 		"@videojs/html": ">=10.10.0 <11",
 		"embla-carousel-svelte": ">=8.6.0",
 		"svelte": ">=5.56.4",

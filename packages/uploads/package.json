@@ -1,11 +1,11 @@
 {
 	"dependencies": {
-		"@sveltesentio/core": "workspace:*",
 		"exifr": "^7.1.3",
 		"file-type": "^22.0.2"
 	},
 	"description": "Resumable uploads — tus-js-client + exifr (EXIF strip) + file-type (magic-byte sniffing)",
 	"devDependencies": {
+		"@sveltesentio/core": "workspace:*",
 		"tus-js-client": "^4.3.1",
 		"typescript": "catalog:sveltesentio",
 		"vitest": "catalog:sveltesentio"
@@ -47,6 +47,7 @@
 	},
 	"name": "@sveltesentio/uploads",
 	"peerDependencies": {
+		"@sveltesentio/core": "workspace:^",
 		"tus-js-client": ">=4.3.0",
 		"typescript": ">=5.5 <7"
 	},

@@ -6,6 +6,12 @@
 
 For the collaboration model, see [ADR-0039](../../docs/adr/0039-y-websocket-createYjsStore.md).
 
+## Installation
+
+```bash
+pnpm add @sveltesentio/collab @sveltesentio/core yjs y-websocket
+```
+
 ## Surface
 
 ```ts

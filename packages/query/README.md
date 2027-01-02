@@ -42,7 +42,7 @@ so the package index stays free of the optional `@connectrpc/connect` +
 ## Installation
 
 ```bash
-pnpm add @sveltesentio/query
+pnpm add @sveltesentio/query @sveltesentio/core
 ```
 
 See the [monorepo README](../../README.md) and [`docs/`](../../docs/) for design principles and usage.

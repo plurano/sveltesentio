@@ -43,7 +43,7 @@ to your server. Two CORS boundaries, zero credential leaks.
 # server-only
 pnpm add @anthropic-ai/sdk ollama
 # both server + client
-pnpm add @sveltesentio/ai @sveltesentio/realtime
+pnpm add @sveltesentio/ai @sveltesentio/core @sveltesentio/realtime
 ```
 
 ESLint rule (`@sveltesentio/eslint-config` ships this) blocks

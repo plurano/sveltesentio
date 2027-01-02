@@ -102,7 +102,7 @@
 	"peerDependencies": {
 		"@simplewebauthn/browser": ">=13.0.0",
 		"@sveltejs/kit": "^3.0.0",
-		"@sveltesentio/core": "workspace:*",
+		"@sveltesentio/core": "workspace:^",
 		"svelte": ">=5.56.4",
 		"typescript": ">=5.5 <7",
 		"zod": ">=4.0.0"

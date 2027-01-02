@@ -11,6 +11,14 @@ canvas re-encode) + `readExif`. **No tus dependency** in the validate/strip path
 validate + strip then POST via `FormData`. The `tus` resumable wrapper
 (`createResumableUpload`) ships on the `./resumable` sub-export. Locked through [ADR-0041](../../docs/adr/0041-uploads-tus-exifr-filetype.md).
 
+## Installation
+
+```bash
+pnpm add @sveltesentio/uploads @sveltesentio/core
+# for ./resumable:
+pnpm add tus-js-client
+```
+
 ## Surface
 
 ```ts

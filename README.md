@@ -94,17 +94,14 @@ flowchart TD
   classDef gpu fill:#06b6d4,stroke:#0b1020,stroke-width:2px,color:#0b1020
 
   app["Your SvelteKit app"]:::input
-  deps["Bring core with them<br/>ai · api · collab · flow<br/>ipc-sockmap · media<br/>query · uploads"]:::step
-  peers["Expect core in your app<br/>auth · forms · testing"]:::decide
+  peers["Expect core in your app<br/>ai · api · auth · collab<br/>flow · forms · ipc-sockmap<br/>media · query · testing · uploads"]:::decide
   optpeer["Can use core if you add it<br/>realtime"]:::decide
   standalone["Work without core<br/>charts · emulator · i18n<br/>mcp · shell · ui · versions"]:::step
   core["@sveltesentio/core<br/>settings · errors · ids · time"]:::gpu
 
-  app --> deps
   app --> peers
   app --> optpeer
   app --> standalone
-  deps --> core
   peers --> core
   optpeer -.-> core
 ```

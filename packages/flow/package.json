@@ -1,11 +1,9 @@
 {
-	"dependencies": {
-		"@sveltesentio/core": "workspace:*"
-	},
 	"description": "@xyflow/svelte wrappers — node editors, DAG helpers, canvas utilities",
 	"devDependencies": {
 		"@storybook/svelte-vite": "catalog:sveltesentio",
 		"@sveltejs/vite-plugin-svelte": "catalog:sveltesentio",
+		"@sveltesentio/core": "workspace:*",
 		"@sveltesentio/testing": "workspace:*",
 		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/svelte": "catalog:sveltesentio",
@@ -70,6 +68,7 @@
 	},
 	"name": "@sveltesentio/flow",
 	"peerDependencies": {
+		"@sveltesentio/core": "workspace:^",
 		"@xyflow/svelte": ">=1.0.0",
 		"elkjs": ">=0.11.0",
 		"svelte": ">=5.56.4",

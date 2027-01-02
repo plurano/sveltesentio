@@ -10,6 +10,7 @@ import {
 	LICENSOR,
 	main,
 	PEER_RANGES,
+	quoteShellArgs,
 	readArchive,
 	readExpected,
 	scanArchives,
@@ -70,11 +71,28 @@ const expected = {
 	node: '>=24',
 	typescript: '>=5.5 <7',
 	peers: { svelte: '>=5.56.4', '@sveltejs/kit': '>=2.70.2', vite: '>=8.0.16' },
-	directories: new Map([['@example/alpha', 'packages/alpha']]),
+	directories: new Map([
+		['@example/alpha', 'packages/alpha'],
+		['@example/core', 'packages/core'],
+	]),
+	versions: new Map([
+		['@example/alpha', '0.2.0'],
+		['@example/core', '0.7.1'],
+	]),
 };
 
-const gapsOf = (overrides, manifestOverrides) =>
-	archiveGaps(readArchive(archive(packageFiles(overrides, manifestOverrides))), expected).gaps;
+const gapsOf = (overrides, manifestOverrides, expectedOverrides = {}) =>
+	archiveGaps(readArchive(archive(packageFiles(overrides, manifestOverrides))), {
+		...expected,
+		...expectedOverrides,
+	}).gaps;
+
+const withCoreVersion = (version) => ({
+	versions: new Map([
+		['@example/alpha', '0.2.0'],
+		['@example/core', version],
+	]),
+});
 
 describe('check-package-archives', () => {
 	let tempRoot;
@@ -317,6 +335,148 @@ describe('check-package-archives', () => {
 			]);
 		});
 
+		it('accepts non-workspace runtime dependencies and workspace devDependencies', () => {
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{
+						dependencies: { oauth4webapi: '3.8.9' },
+						optionalDependencies: { sharp: '^0.34.0' },
+						devDependencies: { '@example/core': '0.7.1' },
+					},
+				),
+				[],
+			);
+		});
+
+		it('accepts workspace peers declared with caret or tilde at the current version', () => {
+			for (const range of ['^0.7.1', '~0.7.1']) {
+				assert.deepEqual(
+					gapsOf({}, { peerDependencies: { typescript: '>=5.5 <7', '@example/core': range } }),
+					[],
+					range,
+				);
+			}
+		});
+
+		it('refuses a workspace package in dependencies or optionalDependencies', () => {
+			assert.deepEqual(gapsOf({}, { dependencies: { '@example/core': '^0.7.1' } }), [
+				'dependencies.@example/core names a workspace package; declare it in peerDependencies',
+			]);
+			assert.deepEqual(gapsOf({}, { optionalDependencies: { '@example/core': '0.7.1' } }), [
+				'optionalDependencies.@example/core names a workspace package; declare it in peerDependencies',
+			]);
+		});
+
+		it('refuses a workspace peer range that excludes the current version or next patch', () => {
+			for (const range of ['0.7.1', '^0.6.0', '>=0.7.0 <0.7.2']) {
+				assert.deepEqual(
+					gapsOf({}, { peerDependencies: { typescript: '>=5.5 <7', '@example/core': range } }),
+					[`peerDependencies.@example/core is "${range}", must admit 0.7.1 and 0.7.2`],
+					range,
+				);
+			}
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{ peerDependencies: { typescript: '>=5.5 <7', '@example/core': 'workspace:^' } },
+				),
+				['peerDependencies.@example/core is "workspace:^", not a valid semver range'],
+			);
+		});
+
+		it('refuses a workspace peer range that admits the next breaking version', () => {
+			assert.deepEqual(
+				gapsOf({}, { peerDependencies: { typescript: '>=5.5 <7', '@example/core': '>=0.7.0' } }),
+				['peerDependencies.@example/core is ">=0.7.0", must refuse 0.8.0'],
+			);
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{ peerDependencies: { typescript: '>=5.5 <7', '@example/core': '^1.2.3' } },
+					withCoreVersion('1.2.3'),
+				),
+				[],
+			);
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{ peerDependencies: { typescript: '>=5.5 <7', '@example/core': '>=1.2.3' } },
+					withCoreVersion('1.2.3'),
+				),
+				['peerDependencies.@example/core is ">=1.2.3", must refuse 2.0.0'],
+			);
+		});
+
+		it('checks workspace peer bounds on prerelease and 0.0.x versions', () => {
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{ peerDependencies: { typescript: '>=5.5 <7', '@example/core': '^1.0.0-alpha.1' } },
+					withCoreVersion('1.0.0-alpha.1'),
+				),
+				[],
+			);
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{ peerDependencies: { typescript: '>=5.5 <7', '@example/core': '1.0.0-alpha.1' } },
+					withCoreVersion('1.0.0-alpha.1'),
+				),
+				['peerDependencies.@example/core is "1.0.0-alpha.1", must admit 1.0.0-alpha.1 and 1.0.0'],
+			);
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{ peerDependencies: { typescript: '>=5.5 <7', '@example/core': '^0.0.1' } },
+					withCoreVersion('0.0.1'),
+				),
+				['peerDependencies.@example/core is "^0.0.1", must admit 0.0.1 and 0.0.2'],
+			);
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{ peerDependencies: { typescript: '>=5.5 <7', '@example/core': '~0.0.1' } },
+					withCoreVersion('0.0.1'),
+				),
+				[],
+			);
+		});
+
+		it('checks optional workspace peers declared via peerDependenciesMeta the same way', () => {
+			const optionalMeta = { '@example/core': { optional: true } };
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{
+						peerDependencies: { typescript: '>=5.5 <7', '@example/core': '^0.7.1' },
+						peerDependenciesMeta: optionalMeta,
+					},
+				),
+				[],
+			);
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{
+						peerDependencies: { typescript: '>=5.5 <7', '@example/core': '>=0.7.0' },
+						peerDependenciesMeta: optionalMeta,
+					},
+				),
+				['peerDependencies.@example/core is ">=0.7.0", must refuse 0.8.0'],
+			);
+			assert.deepEqual(
+				gapsOf(
+					{},
+					{
+						peerDependencies: { typescript: '>=5.5 <7', '@example/core': '0.7.1' },
+						peerDependenciesMeta: optionalMeta,
+					},
+				),
+				['peerDependencies.@example/core is "0.7.1", must admit 0.7.1 and 0.7.2'],
+			);
+		});
+
 		it('reports a readme without the copyright line, and no readme at all', () => {
 			const none = 'README.md has 0 lines starting "EUPL-1.2 © lusoris"';
 			assert.deepEqual(gapsOf({ 'package/README.md': '# alpha\n\nEUPL-1.2.\n' }), [none]);
@@ -362,6 +522,7 @@ describe('check-package-archives', () => {
 			assert.equal(read.peers, PEER_RANGES);
 			assert.ok(read.licence.equals(LICENCE_TEXT));
 			assert.deepEqual([...read.directories], [['@example/alpha', 'packages/alpha']]);
+			assert.deepEqual([...read.versions], [['@example/alpha', '0.2.0']]);
 		});
 
 		it('refuses missing or non-HTTPS documentation links at the root', async () => {
@@ -429,6 +590,59 @@ describe('check-package-archives', () => {
 				throw new Error('pack failed');
 			};
 			await assert.rejects(main(dir, failing), /pack failed/);
+		});
+	});
+
+	describe('quoteShellArgs', () => {
+		it('wraps arguments holding whitespace in double quotes on win32', () => {
+			assert.deepEqual(
+				quoteShellArgs(
+					[
+						'-r',
+						'pack',
+						'--pack-destination',
+						'C:\\Users\\Jane Doe\\Temp\\out',
+						'--store-dir=C:\\Users\\Jane Doe\\store',
+					],
+					'win32',
+				),
+				[
+					'-r',
+					'pack',
+					'--pack-destination',
+					'"C:\\Users\\Jane Doe\\Temp\\out"',
+					'"--store-dir=C:\\Users\\Jane Doe\\store"',
+				],
+			);
+		});
+
+		it('leaves plain win32 arguments unquoted', () => {
+			assert.deepEqual(
+				quoteShellArgs(['-r', 'pack', '--pack-destination', 'C:\\Temp\\out'], 'win32'),
+				['-r', 'pack', '--pack-destination', 'C:\\Temp\\out'],
+			);
+		});
+
+		it('refuses win32 arguments holding double quotes or percent signs', () => {
+			assert.throws(
+				() => quoteShellArgs(['C:\\Temp\\"bad"'], 'win32'),
+				/unsafe Windows shell character/,
+			);
+			assert.throws(
+				() => quoteShellArgs(['C:\\Users\\Jane Doe\\%TEMP%\\out'], 'win32'),
+				/unsafe Windows shell character/,
+			);
+		});
+
+		it('returns arguments unchanged on linux', () => {
+			const raw = ['-r', 'pack', '/tmp/with space/out', '/tmp/"quote"/%pct%'];
+			assert.equal(quoteShellArgs(raw, 'linux'), raw);
+			assert.deepEqual(quoteShellArgs(raw, 'linux'), [
+				'-r',
+				'pack',
+				'/tmp/with space/out',
+				'/tmp/"quote"/%pct%',
+			]);
 		});
 	});
 
