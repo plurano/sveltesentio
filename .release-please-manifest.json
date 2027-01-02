@@ -1,7 +1,7 @@
 {
 	"packages/core": "0.7.1",
 	"packages/ui": "0.10.2",
-	"packages/query": "0.6.1",
+	"packages/query": "0.7.0",
 	"packages/forms": "0.6.1",
 	"packages/i18n": "0.6.2",
 	"packages/auth": "0.10.3",
