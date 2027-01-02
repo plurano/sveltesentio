@@ -30,6 +30,8 @@ export default defineConfig({
 		},
 	],
 	webServer: {
+		// This is the only docs build of a browser run; apps/docs/turbo.json leaves
+		// the package's own build out.
 		command: 'pnpm build && pnpm preview',
 		env: { DOCS_BASE_PATH: BASE_PATH },
 		url: BASE_URL,
