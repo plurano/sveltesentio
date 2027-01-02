@@ -457,7 +457,7 @@ async function coreVersionsInLockfile(consumerDir) {
 	return keys
 		.filter((key) => key.startsWith(prefix))
 		.map((key) => key.slice(prefix.length).split('(')[0])
-		.sort();
+		.sort(semver.compare);
 }
 
 function isExternalBareSpecifier(specifier) {
