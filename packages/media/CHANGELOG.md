@@ -2,16 +2,15 @@
 
 ## [0.8.0](https://github.com/plurano/sveltesentio/compare/media-v0.7.1...media-v0.8.0) (2027-01-02)
 
-
 ### ⚠ BREAKING CHANGES
 
-* ai, api, collab, flow, ipc-sockmap, media, query and uploads no longer install @sveltesentio/core themselves. The app has to list it. Migration: run `pnpm add @sveltesentio/core` in the app and remove any override that pins core.
-* **media:** a custom emblaAction receives { options, plugins } instead of the options object. Passing embla-carousel-svelte needs no change.
+- ai, api, collab, flow, ipc-sockmap, media, query and uploads no longer install @sveltesentio/core themselves. The app has to list it. Migration: run `pnpm add @sveltesentio/core` in the app and remove any override that pins core.
+- **media:** a custom emblaAction receives { options, plugins } instead of the options object. Passing embla-carousel-svelte needs no change.
 
 ### Bug Fixes
 
-* **media:** pass the carousel options to embla in its own form ([#883](https://github.com/plurano/sveltesentio/issues/883)) ([34bf563](https://github.com/plurano/sveltesentio/commit/34bf5637985cf216ae958aafd922924207ec89e8))
-* resolve one @sveltesentio/core copy in an app ([#908](https://github.com/plurano/sveltesentio/issues/908)) ([e930ed7](https://github.com/plurano/sveltesentio/commit/e930ed70416a63b47c122e0c4592eb2fc39ab911))
+- **media:** pass the carousel options to embla in its own form ([#883](https://github.com/plurano/sveltesentio/issues/883)) ([34bf563](https://github.com/plurano/sveltesentio/commit/34bf5637985cf216ae958aafd922924207ec89e8))
+- resolve one @sveltesentio/core copy in an app ([#908](https://github.com/plurano/sveltesentio/issues/908)) ([e930ed7](https://github.com/plurano/sveltesentio/commit/e930ed70416a63b47c122e0c4592eb2fc39ab911))
 
 ## [0.7.1](https://github.com/plurano/sveltesentio/compare/media-v0.7.0...media-v0.7.1) (2026-12-29)
 
