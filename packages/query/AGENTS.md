@@ -64,6 +64,7 @@ const user = useConnectQuery({
 - Unit tests mock transport, not TanStack Query itself — test query keys + cache behaviour, not library.
 - ConnectRPC bridge unit-tests against hand-built fake `Client` (no buf codegen): assert `Accessor<Options>` shape + `queryFn` call-forwarding + `ConnectError`→`ProblemError` mapping.
 - SSR hydration assertions live in `@sveltesentio/testing`.
+- Playwright under `e2e/`, Chromium + Firefox + WebKit: `query.spec.ts` (stale cache, reactive key accessor, RFC 9457 404/503 retry, mutation invalidation, optimistic 409 rollback, cursor pagination, `serverPrefetch` + `HydrationBoundary`), `a11y.spec.ts` (axe).
 
 ## Common tasks
 
@@ -71,6 +72,7 @@ const user = useConnectQuery({
 | ---------- | --------------------------------------------- |
 | Typecheck  | `pnpm --filter @sveltesentio/query typecheck` |
 | Unit tests | `pnpm --filter @sveltesentio/query test`      |
+| e2e tests  | `pnpm --filter @sveltesentio/query test:e2e`  |
 
 ## Related ADRs
 

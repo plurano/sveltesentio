@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
+import { createYjsMap } from '../src/createYjsMap.svelte.js';
 
 /**
  * Non-reactive `$state` / `$effect` shim — see createYjsStore.test.ts for the
@@ -35,8 +36,7 @@ function newMap<V>(): { doc: Y.Doc; yMap: Y.Map<V> } {
 }
 
 describe('createYjsMap (map rune)', () => {
-	it('snapshot reflects the Y.Map at construction time', async () => {
-		const { createYjsMap } = await import('../src/createYjsMap.svelte.js');
+	it('snapshot reflects the Y.Map at construction time', () => {
 		const { yMap } = newMap<number>();
 		yMap.set('a', 1);
 		yMap.set('b', 2);
@@ -45,8 +45,7 @@ describe('createYjsMap (map rune)', () => {
 		expect(store.size).toBe(2);
 	});
 
-	it('snapshot re-syncs when the Y.Map mutates after subscription', async () => {
-		const { createYjsMap } = await import('../src/createYjsMap.svelte.js');
+	it('snapshot re-syncs when the Y.Map mutates after subscription', () => {
 		const { yMap } = newMap<number>();
 		const store = createYjsMap(yMap);
 		expect(store.entries).toEqual({});
@@ -58,8 +57,7 @@ describe('createYjsMap (map rune)', () => {
 		expect(store.entries).toEqual({});
 	});
 
-	it('mutation methods route through the Y.Map', async () => {
-		const { createYjsMap } = await import('../src/createYjsMap.svelte.js');
+	it('mutation methods route through the Y.Map', () => {
 		const { yMap } = newMap<number>();
 		const store = createYjsMap(yMap);
 
@@ -78,8 +76,7 @@ describe('createYjsMap (map rune)', () => {
 		expect(store.entries).toEqual({});
 	});
 
-	it('get / has / keys / values read from the synced snapshot', async () => {
-		const { createYjsMap } = await import('../src/createYjsMap.svelte.js');
+	it('get / has / keys / values read from the synced snapshot', () => {
 		const { yMap } = newMap<number>();
 		const store = createYjsMap(yMap);
 		store.set('x', 10);
@@ -93,16 +90,14 @@ describe('createYjsMap (map rune)', () => {
 		expect(store.values().sort((a, b) => a - b)).toEqual([10, 20]);
 	});
 
-	it('has uses hasOwnProperty so inherited keys are not reported present', async () => {
-		const { createYjsMap } = await import('../src/createYjsMap.svelte.js');
+	it('has uses hasOwnProperty so inherited keys are not reported present', () => {
 		const { yMap } = newMap<number>();
 		const store = createYjsMap(yMap);
 		expect(store.has('toString')).toBe(false);
 		expect(store.has('constructor')).toBe(false);
 	});
 
-	it('entries view rejects direct mutation of the Y type', async () => {
-		const { createYjsMap } = await import('../src/createYjsMap.svelte.js');
+	it('entries view rejects direct mutation of the Y type', () => {
 		const { yMap } = newMap<number>();
 		const store = createYjsMap(yMap);
 		store.set('a', 1);
@@ -111,8 +106,7 @@ describe('createYjsMap (map rune)', () => {
 		expect(yMap.has('injected')).toBe(false);
 	});
 
-	it('$effect cleanup unsubscribes from the Y.Map observer', async () => {
-		const { createYjsMap } = await import('../src/createYjsMap.svelte.js');
+	it('$effect cleanup unsubscribes from the Y.Map observer', () => {
 		const { yMap } = newMap<number>();
 		const store = createYjsMap(yMap);
 

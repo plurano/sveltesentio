@@ -45,7 +45,8 @@ in this repository differ from the recipe below.
   also after such a push: GitHub does not say why it failed. A pull request that
   stays open also turns the job red, and the script never closes it itself.
 - Merge `core` first when a package uses something new from it. A published
-  package pins the exact `core` version of its release commit.
+  package takes `core` as a peer, from the version of its release commit up to
+  the next breaking one.
 - The release job starts one run per release tag. A read-only `identify` job
   verifies that the tagged commit is on `main`, checks the tag against the
   package name and version at that commit, and outputs both `name` and `path`.
@@ -93,9 +94,10 @@ in this repository differ from the recipe below.
   skips `pnpm publish` and runs `attach` to finish uploading the GitHub Release
   assets; if npm serves different bytes, `scripts/release-tarball-check.mjs`
   fails by name.
-- If a `core` version never reached npm and a newer one did, a package that
-  pins the missing version cannot be published either. Release a new patch of
-  that package too.
+- If a `core` version never reached npm, a package whose peer range starts at
+  it installs only once a newer `core` inside that range is on npm. Packages
+  released before `core` became a peer pin one exact version: release a new
+  patch of those.
 - When the release step itself fails partway, a tag can exist without a publish
   run, and a repeated release run does not find it again. Compare the new tags
   with npm and start the workflow on each missing one.

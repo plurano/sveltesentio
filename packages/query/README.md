@@ -11,6 +11,8 @@ The package exports `createQueryClient` (RFC 9457-aware retry on `ProblemError`)
 flash), `createInfiniteItems` (cursor pagination), `useOptimistic` (RFC 9457
 rollback), `createSentioQuery` / `createSentioMutation`. Client-agnostic — every
 resolver is a plain async fn, so it composes with any openapi-fetch-shaped client.
+Playwright runs its query, retry, mutation, optimistic rollback, pagination,
+hydration and accessibility tests in Chromium, Firefox and WebKit.
 
 ### Reactive query keys
 

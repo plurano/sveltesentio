@@ -80,7 +80,23 @@ release:
     # - d39f12ca @tanstack/svelte-query 6.4.13 in the shared catalog: no browser suite loads it
     #   (#798). The type check of packages/query and apps/integration runs against it; it fixed
     #   no bug here
-    since: d39f12ca7ef16eb55fe2f922b469dee1679d9253
+    # - 410fef86 canonical address and page lists: apps/docs/e2e/site.spec.ts and
+    #   reader.spec.ts, part of the commit; green on main in CI run 52484312912
+    # - 34bf5637 carousel options: packages/media/e2e/carousel.spec.ts, part of the commit;
+    #   green on main in CI run 52813874799
+    # - ea6caaa0 Svelte 5.63.1: carries the trailer; green on main in CI run 53236301567
+    # - af7c221f and 1dc96aea @tanstack/svelte-query 6.4.14 and 6.4.15: packages/query/e2e
+    #   runs queries, mutations and hydration on 6.4.15, which replaces 6.4.14
+    # - a1e41bbe and 6f79f547 Storybook 11.1.1 and 11.1.2: no package ships it. The Stories
+    #   job renders every story with it in three browsers; green on main at a1e41bbe in CI
+    #   run 52945561004 and at 6f79f547 in CI run 53018061062
+    # - 6f79f547 and 15740072 typescript-eslint 8.78.0 and 8.79.0: no package ships it. The
+    #   Lint job runs it; green on main at 15740072 in CI run 53241716080
+    # - 7d805730 glob 15.0.14: lockfile override only, no package ships it. The Security
+    #   audit job proves it; green on main in CI run 53251722349
+    # - e930ed70 one @sveltesentio/core copy: core-single-copy, below. The Lint job runs it;
+    #   green on main in CI run 53304155800
+    since: e930ed70416a63b47c122e0c4592eb2fc39ab911
     # Accepted in an `E2E-Test:` commit trailer. renovate.json writes this id into updates
     # of packages the Playwright suites load. scripts/renovate-e2e-evidence.test.mjs checks
     # those rules; whether a suite loads a listed package is for the reviewer to confirm.

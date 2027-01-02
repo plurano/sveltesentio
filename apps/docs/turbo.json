@@ -11,6 +11,14 @@
 				"$TURBO_ROOT$/packages/*/package.json"
 			],
 			"outputs": ["build/**", ".svelte-kit/**"]
+		},
+		"test:e2e": {
+			"dependsOn": ["^build"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/docs/**/*.md",
+				"$TURBO_ROOT$/packages/*/package.json"
+			]
 		}
 	}
 }

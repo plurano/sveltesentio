@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
+import { createYjsMap } from '../src/createYjsMap.svelte.js';
+import { createYjsStore } from '../src/createYjsStore.svelte.js';
+import { createYjsText } from '../src/createYjsText.svelte.js';
 
 /**
  * Two-doc convergence harness for the `createYjs*` rune stores.
@@ -68,8 +71,7 @@ afterEach(() => {
 });
 
 describe('convergence — createYjsStore (Y.Array) over a fake transport', () => {
-	it('one-way edits propagate to the peer store', async () => {
-		const { createYjsStore } = await import('../src/createYjsStore.svelte.js');
+	it('one-way edits propagate to the peer store', () => {
 		const transport = new FakeTransport();
 		const docA = new Y.Doc();
 		const docB = new Y.Doc();
@@ -85,8 +87,7 @@ describe('convergence — createYjsStore (Y.Array) over a fake transport', () =>
 		transport.destroy();
 	});
 
-	it('concurrent inserts from both peers converge to one state', async () => {
-		const { createYjsStore } = await import('../src/createYjsStore.svelte.js');
+	it('concurrent inserts from both peers converge to one state', () => {
 		const transport = new FakeTransport();
 		const docA = new Y.Doc();
 		const docB = new Y.Doc();
@@ -105,8 +106,7 @@ describe('convergence — createYjsStore (Y.Array) over a fake transport', () =>
 		transport.destroy();
 	});
 
-	it('a late-joining peer back-fills existing state', async () => {
-		const { createYjsStore } = await import('../src/createYjsStore.svelte.js');
+	it('a late-joining peer back-fills existing state', () => {
 		const transport = new FakeTransport();
 		const docA = new Y.Doc();
 		transport.connect(docA);
@@ -123,8 +123,7 @@ describe('convergence — createYjsStore (Y.Array) over a fake transport', () =>
 		transport.destroy();
 	});
 
-	it('a delete on one peer converges on the other', async () => {
-		const { createYjsStore } = await import('../src/createYjsStore.svelte.js');
+	it('a delete on one peer converges on the other', () => {
 		const transport = new FakeTransport();
 		const docA = new Y.Doc();
 		const docB = new Y.Doc();
@@ -144,8 +143,7 @@ describe('convergence — createYjsStore (Y.Array) over a fake transport', () =>
 });
 
 describe('convergence — createYjsMap (Y.Map) over a fake transport', () => {
-	it('sets propagate and last-writer-wins resolves a key collision', async () => {
-		const { createYjsMap } = await import('../src/createYjsMap.svelte.js');
+	it('sets propagate and last-writer-wins resolves a key collision', () => {
 		const transport = new FakeTransport();
 		const docA = new Y.Doc();
 		const docB = new Y.Doc();
@@ -166,8 +164,7 @@ describe('convergence — createYjsMap (Y.Map) over a fake transport', () => {
 		transport.destroy();
 	});
 
-	it('a delete converges across peers', async () => {
-		const { createYjsMap } = await import('../src/createYjsMap.svelte.js');
+	it('a delete converges across peers', () => {
 		const transport = new FakeTransport();
 		const docA = new Y.Doc();
 		const docB = new Y.Doc();
@@ -187,8 +184,7 @@ describe('convergence — createYjsMap (Y.Map) over a fake transport', () => {
 });
 
 describe('convergence — createYjsText (Y.Text) over a fake transport', () => {
-	it('concurrent inserts at the same index merge without loss', async () => {
-		const { createYjsText } = await import('../src/createYjsText.svelte.js');
+	it('concurrent inserts at the same index merge without loss', () => {
 		const transport = new FakeTransport();
 		const docA = new Y.Doc();
 		const docB = new Y.Doc();
