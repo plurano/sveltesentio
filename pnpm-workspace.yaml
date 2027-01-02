@@ -17,7 +17,7 @@ catalogs:
     '@connectrpc/connect': 2.4.2
     '@connectrpc/connect-web': 2.4.2
     '@eslint/js': 10.0.1
-    '@inlang/paraglide-js': 3.5.1
+    '@inlang/paraglide-js': 3.5.2
     '@lucide/svelte': 1.96.0
     '@playwright/test': 1.66.1
     '@storybook/addon-a11y': 11.1.2
@@ -36,8 +36,8 @@ catalogs:
     '@vitest/coverage-v8': 5.1.2
     'axe-core': 4.14.1
     'eslint': 10.17.0
-    'eslint-config-prettier': 10.2.0
-    'eslint-plugin-svelte': 3.24.1
+    'eslint-config-prettier': 10.3.0
+    'eslint-plugin-svelte': 3.26.0
     'jsdom': 31.3.0
     'openapi-fetch': 0.17.0
     'openapi-typescript': 7.13.0
