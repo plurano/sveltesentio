@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.3](https://github.com/plurano/sveltesentio/compare/versions-v0.1.2...versions-v0.1.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/svelte-query to v6.4.14 ([#879](https://github.com/plurano/sveltesentio/issues/879)) ([af7c221](https://github.com/plurano/sveltesentio/commit/af7c221fc6376f44f6ebdbcc5a6ba51d9aea2447))
+* **deps:** update dependency @tanstack/svelte-query to v6.4.15 ([#888](https://github.com/plurano/sveltesentio/issues/888)) ([1dc96ae](https://github.com/plurano/sveltesentio/commit/1dc96aeaf6a37f9dff46984fb7650d301cc94399))
+* **deps:** update dependency svelte to v5.63.1 ([#904](https://github.com/plurano/sveltesentio/issues/904)) ([ea6caaa](https://github.com/plurano/sveltesentio/commit/ea6caaa0c72561c3eded49ffb571950250425698))
+* **deps:** update shared web versions (non-major) ([#896](https://github.com/plurano/sveltesentio/issues/896)) ([6f79f54](https://github.com/plurano/sveltesentio/commit/6f79f54708532a8c1e13ca6664e69aea14a0262b))
+* **deps:** update shared web versions (non-major) to v11.1.1 ([#892](https://github.com/plurano/sveltesentio/issues/892)) ([a1e41bb](https://github.com/plurano/sveltesentio/commit/a1e41bbe9dfc3d8a6a003ea1b79493fd64dcb0cb))
+* **deps:** update shared web versions (non-major) to v8.79.0 ([#898](https://github.com/plurano/sveltesentio/issues/898)) ([1574007](https://github.com/plurano/sveltesentio/commit/157400726cf71941c12013e36e8bdbb464a0f052))
+
 ## [0.1.2](https://github.com/plurano/sveltesentio/compare/versions-v0.1.1...versions-v0.1.2) (2026-12-29)
 
 ### Bug Fixes
