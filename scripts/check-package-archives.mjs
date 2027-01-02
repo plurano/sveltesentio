@@ -23,9 +23,10 @@
 //     against, and below which their own dependencies refuse to install;
 //   - no published manifest names another workspace package in `dependencies`
 //     or `optionalDependencies`, and every workspace `peerDependencies` range
-//     admits both the current version and the next patch of that package
-//     (`workspace:^` or `workspace:~`, never `workspace:*`, which packs as an
-//     exact version and splits consumers across two copies after a patch);
+//     admits both the current version and the next patch of that package while
+//     refusing its next breaking version (`workspace:^` or `workspace:~`, never
+//     `workspace:*`, which packs as an exact version and splits consumers
+//     across two copies after a patch, and never an open `>=` range);
 //   - the EUPL text names no licensor, so the copyright line in the package
 //     README is the only notice that travels with the archive.
 //
@@ -230,6 +231,11 @@ function targetWorkspaceVersion(name, range, expected) {
 	return floor === null ? null : floor.version;
 }
 
+function nextBreakingVersion(current) {
+	const major = semver.major(current);
+	return major === 0 ? `0.${semver.minor(current) + 1}.0` : `${major + 1}.0.0`;
+}
+
 function workspacePeerProblem(name, range, expected) {
 	if (typeof range !== 'string' || semver.validRange(range) === null) {
 		return `peerDependencies.${name} is ${JSON.stringify(range)}, not a valid semver range`;
@@ -241,6 +247,10 @@ function workspacePeerProblem(name, range, expected) {
 	}
 	if (!semver.satisfies(current, range) || !semver.satisfies(nextPatch, range)) {
 		return `peerDependencies.${name} is ${JSON.stringify(range)}, must admit ${current} and ${nextPatch}`;
+	}
+	const nextBreaking = nextBreakingVersion(current);
+	if (semver.satisfies(nextBreaking, range)) {
+		return `peerDependencies.${name} is ${JSON.stringify(range)}, must refuse ${nextBreaking}`;
 	}
 	return null;
 }
@@ -265,8 +275,10 @@ function noticeGaps(files, expected) {
 /**
  * What one archive lacks. `files` is the map `readArchive` returns; `expected`
  * holds the root `licence` bytes, the `license` identifier, the repository
- * `url`, the Node engine `node`, the TypeScript peer range `typescript`, the
- * `peers` map of peer name to range and the `directories` map of package name to workspace folder.
+ * `url`, the `homepage` URL, the Node engine `node`, the TypeScript peer range
+ * `typescript`, the `peers` map of peer name to range, the `directories` map of
+ * package name to workspace folder and the `versions` map of package name to
+ * workspace version.
  *
  * Returns `{ name, published, gaps }`. A private package is not published and
  * has no gaps by definition.
@@ -349,15 +361,35 @@ export async function readExpected(dir) {
 	};
 }
 
-/** Packs every workspace package of `dir` into `destination` with pnpm. */
-export async function packWorkspace(dir, destination) {
-	await promisify(execFile)('pnpm', ['-r', 'pack', '--pack-destination', destination], {
-		cwd: dir,
-		timeout: PACK_DEADLINE_MS,
-		maxBuffer: 16 * 1024 * 1024,
-		// pnpm is a .cmd shim on Windows, which only a shell can start.
-		shell: process.platform === 'win32',
+/**
+ * Quotes arguments holding whitespace for Windows `cmd.exe` (`shell: true`) and
+ * refuses `"` or `%`, which `cmd.exe` expands or splits inside quotes. Other
+ * platforms spawn without a shell and receive `args` unchanged.
+ */
+export function quoteShellArgs(args, platform = process.platform) {
+	if (platform !== 'win32') return args;
+	return args.map((arg) => {
+		if (arg.includes('"') || arg.includes('%')) {
+			throw new Error(`unsafe Windows shell character in argument: ${arg}`);
+		}
+		return /\s/.test(arg) ? `"${arg}"` : arg;
 	});
+}
+
+/** Packs every workspace package of `dir` into `destination` with pnpm. */
+export async function packWorkspace(dir, destination, env = process.env) {
+	await promisify(execFile)(
+		'pnpm',
+		quoteShellArgs(['-r', 'pack', '--pack-destination', destination]),
+		{
+			cwd: dir,
+			env,
+			timeout: PACK_DEADLINE_MS,
+			maxBuffer: 16 * 1024 * 1024,
+			// pnpm is a .cmd shim on Windows, which only a shell can start.
+			shell: process.platform === 'win32',
+		},
+	);
 }
 
 /** Reads every archive in `folder` and returns one result per archive. */
@@ -404,7 +436,7 @@ export async function main(dir = root, pack = packWorkspace) {
 		return 1;
 	}
 	console.log(
-		`OK: ${published.length} published archives carry the licence text, the repository field, the peer floors and the copyright line, and those with code also the Node engine and the TypeScript peer.`,
+		`OK: ${published.length} published archives carry the licence text, the repository field, the peer floors, bounded workspace peer ranges (with no direct workspace dependencies) and the copyright line, and those with code also the Node engine and the TypeScript peer.`,
 	);
 	return 0;
 }

@@ -18,7 +18,7 @@ import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import semver from 'semver';
 import { parse as parseYaml } from 'yaml';
-import { readArchive } from './check-package-archives.mjs';
+import { packWorkspace, quoteShellArgs, readArchive } from './check-package-archives.mjs';
 
 const REPO_ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const CORE_MANIFEST_URL = pathToFileURL(join(REPO_ROOT, 'packages', 'core', 'package.json')).href;
@@ -44,15 +44,19 @@ const DEPENDENTS = Object.freeze(
 );
 
 const TAR_BLOCK = 512;
+const USTAR_NAME_LIMIT = 100;
+const USTAR_PREFIX_LIMIT = 155;
+const USTAR_PATH_LIMIT = USTAR_PREFIX_LIMIT + 1 + USTAR_NAME_LIMIT;
 const ARCHIVE_LIMIT = 200;
 const ENTRY_LIMIT = 10_000;
 const FIELD_KEY_LIMIT = 500;
 const LOCKFILE_LINE_LIMIT = 50_000;
-const PACK_DEADLINE_MS = 180_000;
 const INSTALL_DEADLINE_MS = 180_000;
 const REQUEST_DEADLINE_MS = 30_000;
 const SUITE_DEADLINE_MS = 600_000;
 const RELEASE_TIMESTAMP = '2020-01-01T00:00:00.000Z';
+const SOURCE_EXTENSIONS = ['.ts', '.js', '.mjs', '.svelte'];
+const PRIVATE_PROBLEM_ERROR = /\bclass\s+ProblemError\b/;
 
 function isInsideDir(filePath, dirPath) {
 	if (!dirPath) return false;
@@ -60,17 +64,31 @@ function isInsideDir(filePath, dirPath) {
 	return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
+function fitsUstarSplit(prefix, name) {
+	return (
+		name.length > 0 &&
+		Buffer.byteLength(prefix, 'utf8') <= USTAR_PREFIX_LIMIT &&
+		Buffer.byteLength(name, 'utf8') <= USTAR_NAME_LIMIT
+	);
+}
+
 function splitTarPath(entryName) {
-	if (Buffer.byteLength(entryName, 'utf8') <= 100) {
+	const totalBytes = Buffer.byteLength(entryName, 'utf8');
+	if (totalBytes <= USTAR_NAME_LIMIT) {
 		return { prefix: '', name: entryName };
 	}
-	const slash = entryName.lastIndexOf('/');
-	const prefix = slash > 0 ? entryName.slice(0, slash) : '';
-	const name = slash > 0 ? entryName.slice(slash + 1) : entryName;
-	if (!prefix || Buffer.byteLength(prefix, 'utf8') > 155 || Buffer.byteLength(name, 'utf8') > 100) {
-		throw new Error(`tar entry path exceeds ustar bounds: ${entryName}`);
+	if (totalBytes <= USTAR_PATH_LIMIT) {
+		let cursor = entryName.length;
+		for (let step = 0; step < USTAR_PATH_LIMIT && cursor > 0; step += 1) {
+			const slash = entryName.lastIndexOf('/', cursor - 1);
+			if (slash <= 0) break;
+			const prefix = entryName.slice(0, slash);
+			const name = entryName.slice(slash + 1);
+			if (fitsUstarSplit(prefix, name)) return { prefix, name };
+			cursor = slash;
+		}
 	}
-	return { prefix, name };
+	throw new Error(`tar entry path exceeds ustar bounds: ${entryName}`);
 }
 
 function tarEntry(entryName, body) {
@@ -197,6 +215,47 @@ function controlOverridesForApi(rawApiManifest, coreCurrent) {
 	};
 }
 
+function isSourceFile(filePath) {
+	return SOURCE_EXTENSIONS.some((ext) => filePath.endsWith(ext));
+}
+
+function assertNoPrivateProblemError(dependentName, files) {
+	let count = 0;
+	for (const [filePath, body] of files) {
+		count += 1;
+		if (count > ENTRY_LIMIT) {
+			throw new Error(`${dependentName} archive exceeds ${ENTRY_LIMIT} entries`);
+		}
+		if (!isSourceFile(filePath)) continue;
+		assert.equal(
+			PRIVATE_PROBLEM_ERROR.test(body.toString('utf8')),
+			false,
+			`${dependentName} defines its own class ProblemError in ${filePath}`,
+		);
+	}
+}
+
+function assertPackedDependents(archives, coreNext) {
+	assert.equal(DEPENDENTS.length, 12);
+	for (let i = 0; i < DEPENDENTS.length; i += 1) {
+		const dependent = DEPENDENTS[i];
+		const packed = archives.get(dependent);
+		assert.ok(packed, `packed workspace must include ${dependent}`);
+		const range = packed.manifest.peerDependencies?.[CORE_NAME];
+		assert.equal(
+			typeof range,
+			'string',
+			`${dependent} packed manifest lacks peerDependencies[${CORE_NAME}]`,
+		);
+		assert.equal(
+			semver.satisfies(coreNext, range),
+			true,
+			`${dependent} peer range ${range} does not admit ${coreNext}`,
+		);
+		assertNoPrivateProblemError(dependent, packed.files);
+	}
+}
+
 async function buildCatalogs(packedDir) {
 	const archives = await readPackedWorkspace(packedDir);
 	const coreEntry = archives.get(CORE_NAME);
@@ -225,7 +284,7 @@ async function buildCatalogs(packedDir) {
 	addPackageRelease(normal, nextRelease);
 	addPackageRelease(control, nextRelease);
 
-	return { normal, control, coreCurrent, coreNext, dependentVersions };
+	return { archives, normal, control, coreCurrent, coreNext, dependentVersions };
 }
 
 function buildPackument(name, releases, latestVersion, baseUrl) {
@@ -318,15 +377,19 @@ async function startRegistry(catalogs) {
 	return { server, port: address.port };
 }
 
+function pnpmEnv(pnpmHome) {
+	return {
+		...process.env,
+		PNPM_HOME: pnpmHome,
+		npm_config_manage_package_manager_versions: 'false',
+		npm_config_update_notifier: 'false',
+	};
+}
+
 async function runPnpm(args, cwd, pnpmHome, deadlineMs) {
-	await promisify(execFile)('pnpm', args, {
+	await promisify(execFile)('pnpm', quoteShellArgs(args), {
 		cwd,
-		env: {
-			...process.env,
-			PNPM_HOME: pnpmHome,
-			npm_config_manage_package_manager_versions: 'false',
-			npm_config_update_notifier: 'false',
-		},
+		env: pnpmEnv(pnpmHome),
 		timeout: deadlineMs,
 		maxBuffer: 16 * 1024 * 1024,
 		shell: process.platform === 'win32',
@@ -502,105 +565,141 @@ async function thrownByApiRefresh(authMiddleware) {
 	throw new Error('expected authMiddleware to throw ProblemError on failed 401 refresh');
 }
 
+async function setupSingleCopySuite(state) {
+	state.tempRoot = await mkdtemp(join(tmpdir(), 'core-single-copy-'));
+	state.realTempRoot = await realpath(state.tempRoot);
+	state.hooks = registerTempTsHooks(() => state.realTempRoot);
+	const packedDir = join(state.realTempRoot, 'packed');
+	await mkdir(packedDir, { recursive: true });
+	await packWorkspace(REPO_ROOT, packedDir, pnpmEnv(join(state.realTempRoot, 'pack-pnpm-home')));
+	state.catalogs = await buildCatalogs(packedDir);
+	state.registry = await startRegistry(state.catalogs);
+}
+
+async function teardownSingleCopySuite(state) {
+	state.hooks?.deregister?.();
+	if (state.registry?.server) {
+		state.registry.server.closeAllConnections();
+		await new Promise((resolveClose) => state.registry.server.close(resolveClose));
+	}
+	if (state.tempRoot) {
+		await rm(state.tempRoot, { recursive: true, force: true });
+	}
+}
+
+async function assertDependentSharesCore(consumerDir, consumer, consumerCorePath, dependent) {
+	const probe = await importDependentProbe(consumerDir, dependent);
+	const dependentCorePath = await realpath(fileURLToPath(probe.resolvedCoreUrl));
+	assert.equal(dependentCorePath, consumerCorePath, dependent);
+
+	const fromDependent = new probe.ProblemError({
+		type: 'urn:sveltesentio:test',
+		title: 'Dependent problem',
+		status: 422,
+	});
+	assert.equal(fromDependent instanceof consumer.ProblemError, true, dependent);
+
+	const fromConsumer = new consumer.ProblemError({
+		type: 'urn:sveltesentio:test',
+		title: 'Consumer problem',
+		status: 400,
+	});
+	assert.equal(fromConsumer instanceof probe.ProblemError, true, dependent);
+}
+
+async function verifyNormalSingleCopy(state) {
+	const { realTempRoot, registry, catalogs } = state;
+	assertPackedDependents(catalogs.archives, catalogs.coreNext);
+	const registryUrl = `http://127.0.0.1:${registry.port}/normal`;
+	const consumerDir = await installConsumer(realTempRoot, 'normal', registryUrl, catalogs);
+
+	assert.deepEqual(await coreVersionsInLockfile(consumerDir), [catalogs.coreNext]);
+
+	const consumer = await import(pathToFileURL(join(consumerDir, 'consumer.mjs')).href);
+	const consumerCorePath = await realpath(fileURLToPath(consumer.resolvedCoreUrl));
+	assert.ok(isInsideDir(consumerCorePath, consumerDir));
+
+	for (let i = 0; i < DEPENDENTS.length; i += 1) {
+		await assertDependentSharesCore(consumerDir, consumer, consumerCorePath, DEPENDENTS[i]);
+	}
+
+	const apiError = await thrownByApiRefresh(consumer.authMiddleware);
+	assert.equal(apiError instanceof consumer.ProblemError, true);
+}
+
+async function verifyPinnedControlSplit(state) {
+	const { realTempRoot, registry, catalogs } = state;
+	const registryUrl = `http://127.0.0.1:${registry.port}/control`;
+	const consumerDir = await installConsumer(realTempRoot, 'control', registryUrl, catalogs);
+
+	assert.deepEqual(await coreVersionsInLockfile(consumerDir), [
+		catalogs.coreCurrent,
+		catalogs.coreNext,
+	]);
+
+	const consumer = await import(pathToFileURL(join(consumerDir, 'consumer.mjs')).href);
+	const consumerCorePath = await realpath(fileURLToPath(consumer.resolvedCoreUrl));
+	const apiProbe = await importDependentProbe(consumerDir, CONTROL_DEPENDENT);
+	const apiCorePath = await realpath(fileURLToPath(apiProbe.resolvedCoreUrl));
+
+	assert.notEqual(apiCorePath, consumerCorePath);
+
+	const fromApi = new apiProbe.ProblemError({
+		type: 'urn:sveltesentio:test',
+		title: 'Pinned problem',
+		status: 401,
+	});
+	assert.equal(fromApi instanceof apiProbe.ProblemError, true);
+	assert.equal(fromApi instanceof consumer.ProblemError, false);
+
+	const apiError = await thrownByApiRefresh(consumer.authMiddleware);
+	assert.equal(apiError instanceof apiProbe.ProblemError, true);
+	assert.equal(apiError instanceof consumer.ProblemError, false);
+}
+
+describe('splitTarPath', () => {
+	it('keeps short paths in name and splits longer paths at an earlier slash when needed', () => {
+		assert.deepEqual(splitTarPath('package/src/index.ts'), {
+			prefix: '',
+			name: 'package/src/index.ts',
+		});
+
+		const segA = 'a'.repeat(80);
+		const segB = 'b'.repeat(85);
+		const deep = `${segA}/${segB}/index.ts`;
+		assert.deepEqual(splitTarPath(deep), { prefix: segA, name: `${segB}/index.ts` });
+
+		const files = readArchive(buildTarball(new Map([[deep, Buffer.from('ok')]])));
+		assert.equal(files.get(deep)?.toString('utf8'), 'ok');
+	});
+
+	it('throws when no slash split fits ustar prefix and name byte limits', () => {
+		assert.throws(() => splitTarPath('x'.repeat(101)), /exceeds ustar bounds/);
+		const unsplit = `${'a'.repeat(100)}/${'b'.repeat(60)}/${'c'.repeat(50)}`;
+		assert.throws(() => splitTarPath(unsplit), /exceeds ustar bounds/);
+	});
+});
+
 describe(
 	'single @sveltesentio/core copy across published dependents',
 	{ timeout: SUITE_DEADLINE_MS },
 	() => {
-		let tempRoot;
-		let realTempRoot;
-		let hooks;
-		let registry;
-		let catalogs;
+		const suiteState = {};
 
 		before(async () => {
-			tempRoot = await mkdtemp(join(tmpdir(), 'core-single-copy-'));
-			realTempRoot = await realpath(tempRoot);
-			hooks = registerTempTsHooks(() => realTempRoot);
-			const packedDir = join(realTempRoot, 'packed');
-			await mkdir(packedDir, { recursive: true });
-			await runPnpm(
-				['-r', 'pack', '--pack-destination', packedDir],
-				REPO_ROOT,
-				join(realTempRoot, 'pack-pnpm-home'),
-				PACK_DEADLINE_MS,
-			);
-			catalogs = await buildCatalogs(packedDir);
-			registry = await startRegistry(catalogs);
+			await setupSingleCopySuite(suiteState);
 		});
 
 		after(async () => {
-			hooks?.deregister?.();
-			if (registry?.server) {
-				registry.server.closeAllConnections();
-				await new Promise((resolveClose) => registry.server.close(resolveClose));
-			}
-			if (tempRoot) {
-				await rm(tempRoot, { recursive: true, force: true });
-			}
+			await teardownSingleCopySuite(suiteState);
 		});
 
 		it('resolves one core@patch+1 copy and keeps ProblemError instanceof across all 12 dependents', async () => {
-			assert.equal(DEPENDENTS.length, 12);
-			const registryUrl = `http://127.0.0.1:${registry.port}/normal`;
-			const consumerDir = await installConsumer(realTempRoot, 'normal', registryUrl, catalogs);
-
-			assert.deepEqual(await coreVersionsInLockfile(consumerDir), [catalogs.coreNext]);
-
-			const consumer = await import(pathToFileURL(join(consumerDir, 'consumer.mjs')).href);
-			const consumerCorePath = await realpath(fileURLToPath(consumer.resolvedCoreUrl));
-			assert.ok(isInsideDir(consumerCorePath, consumerDir));
-
-			for (const dependent of DEPENDENTS) {
-				const probe = await importDependentProbe(consumerDir, dependent);
-				const dependentCorePath = await realpath(fileURLToPath(probe.resolvedCoreUrl));
-				assert.equal(dependentCorePath, consumerCorePath, dependent);
-
-				const fromDependent = new probe.ProblemError({
-					type: 'urn:sveltesentio:test',
-					title: 'Dependent problem',
-					status: 422,
-				});
-				assert.equal(fromDependent instanceof consumer.ProblemError, true, dependent);
-
-				const fromConsumer = new consumer.ProblemError({
-					type: 'urn:sveltesentio:test',
-					title: 'Consumer problem',
-					status: 400,
-				});
-				assert.equal(fromConsumer instanceof probe.ProblemError, true, dependent);
-			}
-
-			const apiError = await thrownByApiRefresh(consumer.authMiddleware);
-			assert.equal(apiError instanceof consumer.ProblemError, true);
+			await verifyNormalSingleCopy(suiteState);
 		});
 
 		it('control: an exact core dependency on one dependent installs two copies and breaks instanceof', async () => {
-			const registryUrl = `http://127.0.0.1:${registry.port}/control`;
-			const consumerDir = await installConsumer(realTempRoot, 'control', registryUrl, catalogs);
-
-			assert.deepEqual(await coreVersionsInLockfile(consumerDir), [
-				catalogs.coreCurrent,
-				catalogs.coreNext,
-			]);
-
-			const consumer = await import(pathToFileURL(join(consumerDir, 'consumer.mjs')).href);
-			const consumerCorePath = await realpath(fileURLToPath(consumer.resolvedCoreUrl));
-			const apiProbe = await importDependentProbe(consumerDir, CONTROL_DEPENDENT);
-			const apiCorePath = await realpath(fileURLToPath(apiProbe.resolvedCoreUrl));
-
-			assert.notEqual(apiCorePath, consumerCorePath);
-
-			const fromApi = new apiProbe.ProblemError({
-				type: 'urn:sveltesentio:test',
-				title: 'Pinned problem',
-				status: 401,
-			});
-			assert.equal(fromApi instanceof apiProbe.ProblemError, true);
-			assert.equal(fromApi instanceof consumer.ProblemError, false);
-
-			const apiError = await thrownByApiRefresh(consumer.authMiddleware);
-			assert.equal(apiError instanceof apiProbe.ProblemError, true);
-			assert.equal(apiError instanceof consumer.ProblemError, false);
+			await verifyPinnedControlSplit(suiteState);
 		});
 	},
 );

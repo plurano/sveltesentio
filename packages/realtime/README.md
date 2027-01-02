@@ -27,7 +27,11 @@ lives in [`@sveltesentio/collab`](../collab).
 
 ```bash
 pnpm add @sveltesentio/realtime
+# for @sveltesentio/realtime/rpc:
+pnpm add @sveltesentio/core @bufbuild/protobuf @connectrpc/connect @connectrpc/connect-web
 ```
+
+Plain `pnpm add @sveltesentio/realtime` covers the SSE parts and transport-agnostic stream helpers. `@sveltesentio/realtime/rpc` also needs `@sveltesentio/core` and the optional Connect peers named in [`package.json`](package.json) (`@bufbuild/protobuf`, `@connectrpc/connect`, `@connectrpc/connect-web`).
 
 See the [monorepo README](../../README.md) and [`docs/`](../../docs/) for design principles and usage.
 

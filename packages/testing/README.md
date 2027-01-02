@@ -5,7 +5,8 @@
 ## Installation
 
 ```bash
-pnpm add -D @sveltesentio/testing @sveltesentio/core
+pnpm add -D @sveltesentio/testing
+pnpm add @sveltesentio/core
 ```
 
 ## Sub-exports
