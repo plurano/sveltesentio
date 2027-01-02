@@ -81,6 +81,7 @@ AGENTS.readonly.md
 /.codex/rules.md
 /.config/agent/checkpoint.json
 /.config/agent/hooks/block_evasion.py
+/.config/agent/hooks/shell_words.py
 /.config/archetypes/
 /.config/labels.yaml
 /.config/lefthook/engine.sh
@@ -97,7 +98,6 @@ AGENTS.readonly.md
 /.config/lefthook/scripts/common_session.py
 /.config/lefthook/scripts/common_tools.py
 /.config/praetor/engine.mk
-/.config/reuse/requirements.txt
 /.cursor/rules/hiss-invariants.mdc
 /.devcontainer/Dockerfile.praetor
 /.devcontainer/devcontainer.json
@@ -116,6 +116,7 @@ AGENTS.readonly.md
 /.helix/config.toml
 /.helix/languages.toml
 /.idea/inspectionProfiles/standards.xml
+/.lefthook/commit-msg/praetor-message.sh
 /.paperclip/harness.json
 /.paperclip/rules.md
 /.readme-baseline.json
